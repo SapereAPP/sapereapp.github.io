@@ -1,0 +1,23 @@
+// Version du site, pour téléphone : le livre partagé vient de livre.json, les fiches personnelles, favoris et notes restent dans ce navigateur.
+window.SAPERE_LIB='lib/';window.SAPERE='web';
+{const NOM=s=>/^[\w-]+\.(pdf|jpg)$/.test(s)?s:null,ouvre=new Promise((ok,ko)=>{const r=indexedDB.open('sapere',1);r.onupgradeneeded=()=>{for(const n of['fiches','perso','blobs'])r.result.createObjectStore(n)};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(Error('Ce navigateur ne peut rien enregistrer (navigation privée ?)'))});
+ const tx=async(n,f,m='readwrite')=>{const d=await ouvre;return new Promise((ok,ko)=>{const t=d.transaction(n,m),r=f(t.objectStore(n));t.oncomplete=()=>ok(r?.result);t.onabort=t.onerror=()=>ko(Error('enregistrement impossible, mémoire du téléphone pleine ?'))})};
+ const tous=async n=>{const o={};await tx(n,s=>{const c=s.openCursor();c.onsuccess=()=>{const x=c.result;if(x){o[x.key]=x.value;x.continue()}}},'readonly');return o};
+ let L={},suivre=[];const adr={};window.SAPERE_BLOB=id=>adr[id]||'fiches/'+encodeURIComponent(id);
+ const garde=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+ async function diffuse(){let mes={},perso={};try{const b=await tous('blobs');for(const k in b)adr[k]??=URL.createObjectURL(b[k]);mes=await tous('fiches');perso=await tous('perso')}catch{}
+  const t={};for(const k in L)t[k]={...L[k],...perso[k]};Object.assign(t,mes);suivre.forEach(f=>f({docs:Object.entries(t).map(([id,x])=>({id,data:()=>x}))}))}
+ const infos={role:'lecteur',web:1};
+ async function sync(){const r=await fetch('livre.json',{cache:'no-cache'});if(!r.ok)throw Error('Le livre ne répond pas pour le moment.');const j=await r.json(),o={};for(const[k,f]of Object.entries(j.fiches||{}))if(NOM(f.pdf))o[k]={...f,partage:1};
+  const vues=garde('vues',null),n=vues?Object.keys(o).filter(k=>!vues.includes(k)).map(k=>o[k].titre):[];L=o;infos.source=String(j.auteur||'');infos.windows=!!j.windows;infos.nombre=Object.keys(o).length;infos.maj=+j.maj||0;try{localStorage.setItem('vues',JSON.stringify(Object.keys(o)))}catch{}
+  await diffuse();if(n.length)dispatchEvent(new CustomEvent('nouvelles',{detail:n}));return infos}
+ const db={collection:()=>({onSnapshot(f,ko){suivre.push(f);sync().catch(e=>{diffuse();dispatchEvent(new CustomEvent('partage-erreur',{detail:e.message}))})}}),doc:p=>{const id=p.split('/')[1];return{
+  set:x=>tx('fiches',s=>s.put(x,id)).then(diffuse),
+  update:async x=>{const a=(await tous('fiches'))[id];if(a)await tx('fiches',s=>s.put({...a,...x},id));else{const v=(await tous('perso'))[id]||{};for(const k of['fav','note','ordre'])if(k in x)v[k]=x[k];await tx('perso',s=>s.put(v,id))}await diffuse()},
+  delete:()=>tx('fiches',s=>s.delete(id)).then(diffuse)}}};
+ const assets={upload:async b=>{navigator.storage?.persist?.();const id=crypto.randomUUID()+(b.type==='application/pdf'?'.pdf':'.jpg');await tx('blobs',s=>s.put(b,id));adr[id]=URL.createObjectURL(b);return{id}},delete:id=>tx('blobs',s=>s.delete(id))};
+ const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e5)}};
+ window.SAPERE_PARTAGE=async a=>a==='sync'?sync():infos;
+ window.claude={use:async n=>({db,assets,downloads})[n]??null};
+ navigator.serviceWorker?.register('sw.js').catch(()=>{});
+ let der=Date.now();const revient=()=>{if(document.visibilityState==='visible'&&Date.now()-der>3e5){der=Date.now();sync().catch(()=>{})}};document.addEventListener('visibilitychange',revient);setInterval(revient,6e5)}

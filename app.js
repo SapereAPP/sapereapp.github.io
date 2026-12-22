@@ -1,0 +1,331 @@
+{
+const $=i=>document.getElementById(i),A=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const MO=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const PARTS={maurice:['Recettes','#9a4a12','_recettes'],marcel:['Savoirs','#1f5f66','_savoirs'],marius:['Vins','#5a1220','_vins']};
+let PA=null,vue=[],db=null,assets=null,dl=null,F=[],part='',cat='',fav=false,mois=new Date().getMonth()+1,fam='',cur=null,pend=[];
+/* ---- pictogrammes et couleurs ---- */
+const src={},pic=k=>PIC[k]?`<img class="pi" alt="" src="${src[k]??='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128">'+PIC[k]+'</svg>')}">`:'';
+const pose=(e,k)=>{e.innerHTML=pic(k);e.style.display='contents'};
+A('[data-pic]').forEach(e=>pose(e,e.dataset.pic));
+// Une catégorie donne [foncé, moyen, clair, pictogramme], comme sur les fiches.
+const style=f=>(STYLES.find(([p,r])=>p===f.projet&&r.test(sans(f.categorie||'')))||STYLES.find(([p,r])=>p===f.projet&&!r.source.replace('(?:)','')))[2];
+const teint=c=>`--f:${c[0]};--m:${c[1]};--cl:${c[2]}`,peint=(e,c)=>{for(const[i,k]of['--f','--m','--cl'].entries())e.style.setProperty(k,c[i])};
+const RUB={livre:['#1d5a85','#4aa3d8','#edf6fb'],favoris:['#8e1b1b','#d94a4a','#fbeeee'],outils:['#9a4a12','#e0843a','#fdf2e8'],sommaire:['#3f4a5a','#6b7a8f','#eef0f3']};
+const SAI=[['_hiver','#2f5878','#5f9cc9','#edf4fa'],['_printemps','#8c2f55','#e0709a','#fdf0f4'],['_ete','#a66300','#efb920','#fff8e1'],['_automne','#8f3b14','#e0843a','#fdf2e8']],sais=m=>SAI[(m%12)/3|0];
+const pl=(n,s)=>n+' '+s+(n>1?'s':'');
+const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000)};
+const sans=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/œ/g,'oe').replace(/’/g,"'");
+const url=id=>window.SAPERE_BLOB?.(id)??'/_blob/'+encodeURIComponent(id);
+const script=(u,g)=>window[g]?Promise.resolve(window[g]):new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=()=>ok(window[g]);s.onerror=()=>ko(Error('Bibliothèque PDF inaccessible'));document.head.append(s)});
+const CDN=window.SAPERE_LIB||'https://cdnjs.cloudflare.com/ajax/libs/';
+async function pdfjs(){const p=await script(CDN+'pdf.js/3.11.174/pdf.min.js','pdfjsLib');p.GlobalWorkerOptions.workerSrc=CDN+'pdf.js/3.11.174/pdf.worker.min.js';return p}
+async function ouvrir(buf){return(await pdfjs()).getDocument({data:new Uint8Array(buf.slice(0)),isEvalSupported:false}).promise}
+async function octets(f){const r=await fetch(url(f.pdf));if(!r.ok)throw Error('PDF introuvable');return r.arrayBuffer()}
+async function dessine(page,l){const v=page.getViewport({scale:l/page.getViewport({scale:1}).width}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
+
+/* ---- rubriques ---- */
+let ici='livre',accueil=true;
+function decor(){peint(document.body,ici==='saisons'?sais(mois).slice(1):RUB[ici])}
+function route(){ici=['livre','favoris','saisons','outils','sommaire'].find(x=>'#'+x===location.hash)||'livre';const v=ici==='favoris'?'livre':ici;fav=ici==='favoris';A('section[id^=v-]').forEach(s=>s.hidden=s.id!=='v-'+v);A('nav a').forEach(a=>a.hash==='#'+ici?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));decor()}
+addEventListener('hashchange',()=>{accueil=false;if(!fav&&location.hash==='#favoris'){part=cat='';$('q').value=''}route();livre();scrollTo(0,0)});route();
+
+/* ---- livre ---- */
+const tri=(a,b)=>(a.ordre??1e6)-(b.ordre??1e6)||(a.categorie||'').localeCompare(b.categorie||'','fr')||a.titre.localeCompare(b.titre,'fr');
+const range=p=>F.filter(f=>f.projet===p).sort(tri);
+const COEUR='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C5 15 3 11.500 3 8.500A4.700 4.700 0 0 1 12 6.500 4.700 4.700 0 0 1 21 8.500C21 11.500 19 15 12 20z"/></svg>';
+function livre(){
+ const favs=F.filter(f=>f.fav).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
+ $('n-l').textContent=F.length||'';$('n-f').textContent=favs.length||'';
+ $('fl').innerHTML=favs.map(f=>`<button data-id="${esc(f.id)}">${pic(style(f)[3])}<span>${esc(f.titre)}</span></button>`).join('')||'<p>Touchez le cœur d\'une fiche pour la garder ici.</p>';
+ A('.part').forEach(b=>{const n=b.dataset.p?range(b.dataset.p).length:F.length;b.querySelector('[data-n]').textContent=pl(n,'fiche');b.setAttribute('aria-pressed',part===b.dataset.p)});
+ const base=(fav?favs:Object.keys(PARTS).filter(p=>!part||p===part).flatMap(range)),cs=[...new Map(base.filter(f=>f.categorie).map(f=>[f.categorie,f]))];
+ if(!cs.some(([c])=>c===cat))cat='';
+ $('cats').innerHTML=cs.length>1?`<button class="chip" data-c="" aria-pressed="${!cat}">${pic('_livre')}Toutes</button>`+cs.map(([c,f])=>`<button class="chip" data-f style="${teint(style(f))}" data-c="${esc(c)}" aria-pressed="${c===cat}">${pic(style(f)[3])}${esc(c)}</button>`).join(''):'';
+ const q=sans($('q').value.trim()).split(/\s+/).filter(Boolean);
+ const l=base.filter(f=>(!cat||f.categorie===cat)&&(!q.length||(h=>q.every(m=>h.includes(m)))(sans([f.titre,f.categorie,f.infos,f.texte,f.note].join(' ')))));
+ vue=l.map(f=>f.id);
+ $('lt').textContent=fav?'Mes favoris':'Mon livre';pose($('lp'),fav?'_favoris':'_livre');$('ls').textContent=fav?pl(favs.length,'fiche')+' à portée de main':'Recettes, savoirs et vins, réunis au même endroit.';
+ if(accueil&&!fav&&!q.length&&!part){const V=PRODUITS.filter(p=>p.f!=='m'&&p.m.includes(MAI)),li=l=>l.slice(0,4).map(p=>court(p).toLowerCase()).join(', '),ar=V.filter(p=>!p.m.includes(prec(MAI))),fi=V.filter(p=>!p.m.includes(suit(MAI))),h=new Date().getHours();
+  pose($('lp'),'_chef');$('lt').textContent=(h>=18||h<4?'Bonsoir':'Bonjour')+' chef !';$('ls').textContent=ar.length?`En ${MO[MAI-1]} arrivent : ${li(ar)}.`:fi.length?`Dernier mois pour : ${li(fi)}. Profitez-en !`:`${V.length} fruits et légumes sont de saison en ${MO[MAI-1]}.`}
+ $('parts').hidden=fav;$('sai').hidden=fav||!!q.length||!!part;
+ $('grid').innerHTML=l.map(f=>{const c=style(f);return`<div class="fiche" data-f style="${teint(c)}" data-id="${esc(f.id)}"><button><span class="im">${f.vignette?`<img loading="lazy" alt="" src="${url(f.vignette)}">`:''}</span><span class="bas"><span class="c">${pic(c[3])}${esc(f.categorie||PARTS[f.projet]?.[0])}${PA?.role==='auteur'&&f.prive?', non partagée':PA?.role==='lecteur'&&!f.partage?', à moi':''}</span><h3>${esc(f.titre)}</h3></span></button><button class="co" aria-pressed="${!!f.fav}" aria-label="Favori : ${esc(f.titre)}">${COEUR}</button></div>`}).join('');
+ $('favide').hidden=!(db&&fav&&!favs.length);
+ if(db){$('etat').textContent=base.length&&!l.length?'Aucune fiche ne correspond à cette recherche.':'';$('drop').hidden=fav||F.length>0}
+ choix();
+}
+$('fl').onclick=e=>{const b=e.target.closest('button');if(b)voir(b.dataset.id)};
+$('parts').onclick=e=>{const b=e.target.closest('.part');if(b){part=b.dataset.p;livre()}};
+$('cats').onclick=e=>{const b=e.target.closest('button');if(b){cat=b.dataset.c;livre()}};
+$('q').oninput=livre;
+$('grid').onclick=e=>{const b=e.target.closest('.fiche');if(!b)return;const f=F.find(x=>x.id===b.dataset.id);if(!e.target.closest('.co'))return voir(f.id);maj(f,{fav:!f.fav});A('.fiche').find(x=>x.dataset.id===f.id)?.querySelector('.co').focus({preventScroll:true})};
+
+/* ---- lecture d'une fiche ---- */
+const noter=()=>{const v=$('vn').value;if(cur&&v!==(cur.note||''))maj(cur,{note:v})};
+async function voir(id){const f=F.find(x=>x.id===id);if(!f)return;noter();cur=f;$('dv').scrollTop=0;{const i=vue.indexOf(id);$('vp').disabled=i<1;$('vs').disabled=i<0||i>=vue.length-1}$('vt').textContent=f.titre;peint($('dv'),style(f));pose($('vi'),style(f)[3]);$('vn').value=f.note||'';$('vf').textContent=f.fav?'Retirer des favoris':'Mettre en favori';$('va').hidden=f.projet!=='maurice';$('vd').hidden=!dl;$('ve').hidden=!!f.partage;$('vq').hidden=PA?.role!=='auteur';$('vq').textContent=f.prive?'Partager cette fiche':'Ne pas partager';$('pages').textContent='Chargement de la fiche…';if(!$('dv').open)$('dv').showModal();
+ try{const d=await ouvrir(await octets(f)),cs=[];for(let i=1;i<=d.numPages;i++)cs.push(await dessine(await d.getPage(i),Math.min(1800,Math.max(1200,900*devicePixelRatio))));if(cur===f){$('pages').replaceChildren(...cs);cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label',f.titre+', page '+(i+1))})}}
+ catch(e){if(cur===f)$('pages').textContent='La fiche ne s\'affiche pas : '+e.message}}
+const maj=async(f,o)=>{Object.assign(f,o);livre();sommaire();try{await db.doc('fiches/'+f.id).update(o)}catch(e){toast('Modification non enregistrée : '+e.message)}};
+$('vx').onclick=()=>$('dv').close();
+const pas=d=>{const i=vue.indexOf(cur?.id)+d;if(cur&&vue[i])voir(vue[i])};$('vp').onclick=()=>pas(-1);$('vs').onclick=()=>pas(1);
+$('dv').onkeydown=e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')pas(-1);if(e.key==='ArrowRight')pas(1)};
+$('dv').onclose=()=>{noter();cur=null;$('pages').replaceChildren()};
+$('vf').onclick=()=>{maj(cur,{fav:!cur.fav});$('vf').textContent=cur.fav?'Retirer des favoris':'Mettre en favori'};
+$('vd').onclick=async()=>{const f=cur;try{await dl.save({filename:f.fichier||'Fiche.pdf',data:new Blob([await octets(f)],{type:'application/pdf'})})}catch(e){toast('Téléchargement annulé')}};
+$('va').onclick=()=>{const f=cur;$('dv').close();outil('q');location.hash='outils';charge(f)};
+$('ve').onclick=()=>{const f=cur;$('dv').close();pend=[{...f,edit:true}];revue()};
+
+/* ---- import ---- */
+const propre=s=>s.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu,'').replace(/[\s\u00a0\u202f]+/g,' ').trim();
+async function lire(file){
+ const buf=await file.arrayBuffer(),d=await ouvrir(buf),p1=await d.getPage(1),H=p1.getViewport({scale:1}).height,lig=[];
+ for(let i=1;i<=d.numPages;i++){const tc=await(i===1?p1:await d.getPage(i)).getTextContent();let l=null;
+  for(const t of tc.items){if(!t.str){if(t.hasEOL)l=null;continue}const y=H-t.transform[5],h=Math.hypot(t.transform[2],t.transform[3]);if(!t.str.trim()&&!l)continue;
+   if(!l||Math.abs(l.y-y)>3){l={s:'',y,h:0,i};lig.push(l)}l.s+=t.str;if(t.str.trim())l.h=Math.max(l.h,h);if(t.hasEOL)l=null}}
+ lig.forEach(l=>l.s=propre(l.s));const L=lig.filter(l=>l.s),haut=L.filter(l=>l.i===1&&l.y<H*.25),mx=Math.max(0,...haut.map(l=>l.h)),ti=haut.filter(l=>l.h>mx-1);
+ const titre=ti.map(l=>l.s).join(' ')||file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' '),ty=ti[0]?.y??0,ty2=ti.at(-1)?.y??0;
+ const pas=haut.filter(l=>l.y<ty-4).map(l=>l.s).join(' '),infos=haut.filter(l=>l.y>ty2+4&&l.y<ty2+30&&l.h<mx-2).map(l=>l.s).join(' ');
+ const texte=L.map(l=>l.s).join('\n').slice(0,40000);
+ // Le bandeau est en capitales espacées : le PDF rend « C U I S I N E », sans vraie séparation entre les mots.
+ const mots=pas.split(' '),esp=mots.length>3&&pas.replace(/ /g,'').length/mots.length<2.6,lettres=x=>sans(x).replace(/[^a-z]/g,''),k=(esp?pas.replace(/ /g,''):pas).toLowerCase(),kl=lettres(k);
+ const projet=/inform|savoir/.test(kl)?'marcel':/^vins?($|[^a-z])/.test(sans(k))?'marius':/cuisine|patiss|boulang|petitdej|recette/.test(kl)?'maurice':/lexique du métier[\s\S]*sources\s*:/i.test(texte)?'marcel':'maurice';
+ let c=k.split(esp?/[–—·|-]/:/\s+[–—·|-]\s*|\s*[–—·|]\s+/).filter(x=>x.trim()).pop()?.trim()||'';
+ if(k.includes('petit')&&/dej/.test(kl))c='petit-déjeuner';
+ c=[...F.map(f=>f.categorie),...CATS].find(x=>x&&lettres(x)===lettres(c))||(c&&c[0].toUpperCase()+c.slice(1));
+ let ingredients='';const a=L.findIndex(l=>/^ingrédients/i.test(l.s));
+ if(projet!=='marius'&&a>=0){const o=[];for(const l of L.slice(a+1)){if(l.h>=L[a].h-.3)break;/^\d|^[½¼]/.test(l.s)||!o.length?o.push(l.s):/^[A-ZÉÈÀŒ]/.test(l.s)?o.push(l.s):o[o.length-1]+=' '+l.s}ingredients=o.join('\n')}
+ const cv=await dessine(p1,420),vig=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));
+ return{fichier:file.name,blob:new Blob([buf],{type:'application/pdf'}),vig,projet,categorie:c,titre,infos,texte,ingredients,pages:d.numPages}}
+async function importer(files){
+ files=[...files].filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name));if(!files.length)return toast('Seuls les fichiers PDF peuvent être ajoutés.');
+ if(!db||!assets)return toast('L\'enregistrement n\'est pas disponible ici. Il faut être connecté à son compte Claude.');
+ pend=[];const rates=[];$('add').disabled=true;
+ for(const[i,f]of files.entries()){$('etat').textContent=`Lecture de la fiche ${i+1} sur ${files.length}…`;try{pend.push(await lire(f))}catch(e){rates.push(f.name)}}
+ $('add').disabled=false;livre();if(rates.length)toast('Lecture impossible : '+rates.join(', '));if(pend.length)revue()}
+const jumelle=p=>p.edit?null:F.find(f=>!f.partage&&f.projet===p.projet&&sans(f.titre)===sans(p.titre));
+function revue(){const ed=pend[0]?.edit;$('it').textContent=ed?'Modifier la fiche':'Vérifier avant de ranger';$('idel').hidden=!ed;$('idel').textContent='Supprimer la fiche';$('iok').textContent=ed?'Enregistrer':'Ranger '+pl(pend.length,'fiche');$('iok').disabled=false;
+ $('dl').innerHTML=[...new Set([...F.map(f=>f.categorie),...CATS])].map(c=>`<option value="${esc(c)}">`).join('');
+ $('il').innerHTML=pend.map((p,i)=>`<div class="im1 card" data-i="${i}"><label class="l">Titre<input data-k="titre" id="it${i}" value="${esc(p.titre)}"></label><label>Partie<select data-k="projet" id="ip${i}">${Object.entries(PARTS).map(([k,v])=>`<option value="${k}"${k===p.projet?' selected':''}>${v[0]}</option>`).join('')}</select></label><label>Catégorie<input data-k="categorie" id="ic${i}" list="dl" value="${esc(p.categorie)}"></label><p class="l sm mut" data-m>${jumelle(p)?'Remplace la version déjà rangée. Le favori et les notes sont conservés.':''}</p></div>`).join('');
+ if(!$('di').open)$('di').showModal()}
+$('il').oninput=e=>{const r=e.target.closest('.im1');if(!r)return;const p=pend[r.dataset.i];p[e.target.dataset.k]=e.target.value;r.querySelector('[data-m]').textContent=jumelle(p)?'Remplace la version déjà rangée. Le favori et les notes sont conservés.':''};
+$('ix').onclick=()=>$('di').close();
+$('iok').onclick=async()=>{$('iok').disabled=true;
+ if(pend[0].edit){const{id,titre,projet,categorie}=pend[0];await maj(F.find(f=>f.id===id),{titre,projet,categorie});$('di').close();return}
+ let n=0;const tot=pend.length;
+ while(pend.length){const p=pend[0];$('iok').textContent=`Rangement ${n+1} sur ${tot}…`;
+  try{const a=await assets.upload(p.blob),v=await assets.upload(p.vig),j=jumelle(p),{blob,vig,...o}=p;
+   const x={...o,pdf:a.id,vignette:v.id,maj:Date.now()};
+   if(j){await db.doc('fiches/'+j.id).update(x);const vieux=[j.pdf,j.vignette];Object.assign(j,x);for(const w of vieux)assets.delete(w).catch(()=>{})}
+   else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);await db.doc('fiches/'+id).set({...x,fav:false,note:''});if(!F.some(f=>f.id===id))F.push({id,...x})}
+   n++;pend.shift()}catch(e){toast(`« ${p.titre} » n'a pas été rangée : ${e.message}`);revue();tout();return}}
+ $('di').close();tout();toast(pl(n,'fiche')+(n>1?' rangées':' rangée')+' dans le livre')};
+$('idel').onclick=async()=>{const b=$('idel');if(b.textContent!=='Confirmer la suppression'){b.textContent='Confirmer la suppression';return}
+ const f=F.find(x=>x.id===pend[0].id);try{await db.doc('fiches/'+f.id).delete();F=F.filter(x=>x!==f);for(const w of[f.pdf,f.vignette])assets?.delete(w).catch(()=>{});$('di').close();tout();toast('Fiche supprimée')}catch(e){toast('Suppression impossible : '+e.message)}};
+$('add').onclick=$('add2').onclick=()=>$('file').click();$('file').onchange=e=>{importer(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('over')});addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('over')});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');if(e.dataTransfer.files.length){location.hash='livre';importer(e.dataTransfer.files)}});
+
+/* ---- saisons ---- */
+const FAM={l:["Légumes","_legumes"],f:["Fruits","_fruits"],m:["Produits de la mer","_mer"]};
+const motif=p=>{const n=(p.x||p.n).toLowerCase().replace(/[-]/g,'[- ]').split(' ').map(m=>m+'(?:s|x)?').join(' ');const alt=p.x?'|'+p.n.split(',')[0].toLowerCase().split(' ').map(m=>m+'(?:s|x)?').join(' '):'';return new RegExp('(?:^|[^\\p{L}])(?:'+n+alt+')(?![\\p{L}-])','u')};
+const nettoie=s=>s.toLowerCase().replace(/pépins? de raisins?|graines? de (?:courge|potiron|fenouil)|noix de (muscade|beurre|coco|cajou|pécan|veau|jambon|saint)|pâte à choux?|poudre de noisettes? de beurre|beurre noisette|fond[s]? d'artichauts? en conserve/g,' ');
+const avec=p=>{const r=p.r??=motif(p);return F.filter(f=>f.projet!=='marius'&&r.test(f.net??=nettoie(f.titre+'\n'+(f.ingredients||(f.projet==='maurice'?f.texte:'')))))};
+const CLE=['janv.','févr.','mars','avril','mai','juin','juil.','août','sept.','oct.','nov.','déc.'],MAI=new Date().getMonth()+1,suit=m=>m%12+1,prec=m=>(m+10)%12+1;
+let affi=ls.get('saisons','mois');
+const de=m=>(/^[aeiouâéè]/.test(MO[m-1])?"d'":'de ')+MO[m-1],jusq=m=>"Jusqu'en "+MO[m-1];
+const fini=(p,m)=>{if(p.m.length===12)return 0;while(p.m.includes(suit(m)))m=suit(m);return m};
+const periodes=p=>p.m.length===12?"toute l'année":p.m.filter(m=>!p.m.includes(prec(m))).sort((a,b)=>a-b).map(m=>{const f=fini(p,m);return f===m?'en '+MO[m-1]:de(m)+' à '+MO[f-1]}).join(' et ');
+const court=p=>p.n.split(',')[0];
+/* Roue des mois : elle tourne pour amener le mois choisi sous la flèche ; les noms restent droits (la variable --r anime l'ensemble). */
+const TEINTES={_hiver:['#cfe3f3','#2f5878'],_printemps:['#fbd3e1','#a8386a'],_ete:['#ffe08a','#a66300'],_automne:['#f6c39a','#8f3b14']};
+let angle=null;const parts12=T.map(m=>{const pt=(r,a)=>{a=(a-90)*Math.PI/180;return(r*Math.cos(a)).toFixed(1)+' '+(r*Math.sin(a)).toFixed(1)},a=(m-1)*30,d=12.4,arc=R=>`M${pt(100,a-d+1.5)}L${pt(R,a-d)}A${R} ${R} 0 0 1 ${pt(R,a+d)}L${pt(100,a+d-1.5)}A100 100 0 0 0 ${pt(100,a-d+1.5)}z`;return{p:arc(182),g:arc(194),t:pt(143,a).split(' '),o:pt(171,a).split(' ')}});
+const maj1=s=>s[0].toUpperCase()+s.slice(1);
+function tourne(n,saison){const r=$('mois');
+ if(angle===null){angle=-(mois-1)*30;r.innerHTML=`<svg viewBox="-206 -264 412 468" role="group"><g class="tr">${T.map((m,i)=>{const x=parts12[i];return`<g data-m="${m}"><path class="s"/><g class="n" style="--x:${x.t[0]}px;--y:${x.t[1]}px"><text y="6" font-size="18">${CLE[i]}</text></g>${m===MAI?`<circle cx="${x.o[0]}" cy="${x.o[1]}" r="4.500"/>`:''}</g>`}).join('')}</g><g class="fl"><path d="M-78-258H78A14 14 0 0 1 92-244V-228A14 14 0 0 1 78-214H15L0-194L-15-214H-78A14 14 0 0 1-92-228V-244A14 14 0 0 1-78-258z"/><text y="-228" font-size="23"></text></g><image x="-36" y="-62" width="72" height="72"/><text class="nb" y="42" font-size="24"></text><text class="de" y="64" font-size="15">de saison</text></svg>`}
+ else{let d=(-(mois-1)*30-angle)%360;if(d>180)d-=360;if(d<-180)d+=360;angle+=d}
+ r.style.setProperty('--r',angle);A('g[data-m]',r).forEach(g=>{const m=+g.dataset.m,on=m===mois,[cl,fo]=TEINTES[sais(m)[0]],q=g.querySelector('path');g.classList.toggle('on',on);q.setAttribute('d',parts12[m-1][on?'g':'p']);q.style.fill=q.style.stroke=on?fo:cl;const c=g.querySelector('circle');if(c)c.style.fill=on?'#fff':fo});
+ r.querySelector('.fl path').style.fill=TEINTES[sais(mois)[0]][1];r.querySelector('.fl text').textContent=maj1(MO[mois-1]);r.querySelector('image').setAttribute('href',pic(saison).match(/src="([^"]+)"/)[1]);r.querySelector('.nb').textContent=pl(n,'produit');
+ r.setAttribute('aria-valuenow',mois);r.setAttribute('aria-valuetext',MO[mois-1]+', '+pl(n,'produit'))}
+const choisis=m=>{m=(m+11)%12+1;if(m!==mois){mois=m;saisons()}};
+function saisons(){
+ const q=sans($('qp').value.trim()),ok=p=>(!fam||p.f===fam)&&(!q||sans(p.n+' '+(p.x||'')).includes(q)),an=affi==='annee',s=sais(mois);
+ const S=PRODUITS.filter(p=>p.m.includes(mois)),deb=p=>!p.m.includes(prec(mois)),fin=p=>!p.m.includes(suit(mois)),nom=l=>l.slice(0,6).map(p=>court(p).toLowerCase()).join(', ');
+ const D=S.filter(p=>p.f!=='m'&&deb(p)),Z=S.filter(p=>p.f!=='m'&&fin(p));
+ pose($('mp'),an?'_saisons':s[0]);$('mt').textContent=an?"Toute l'année":MO[mois-1][0].toUpperCase()+MO[mois-1].slice(1);
+ $('ms').textContent=an?"Chaque barre montre les mois de saison. La colonne teintée correspond "+(mois===MAI?'à ce mois-ci.':'au mois choisi.'):[D.length&&'Arrivent : '+nom(D)+'.',Z.length&&'Dernier mois pour : '+nom(Z)+'.'].filter(Boolean).join(' ')||pl(S.length,'produit')+' de saison, sans arrivée ni départ.';
+ A('#vue button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===affi));
+ if(!an){pose($('mp'),'_saisons');$('mt').textContent='Saisons'}$('mi').innerHTML=(mois===MAI?'':`<b>●</b> ${MO[MAI-1]} : mois en cours<br>`)+[D.length&&'<b>Arrivent :</b> '+nom(D)+'.',Z.length&&'<b>Dernier mois :</b> '+nom(Z)+'.'].filter(Boolean).join('<br>');
+ $('v-saisons').classList.toggle('annuel',an);tourne(S.filter(ok).length,s[0]);
+ $('fam').innerHTML=[['','Tout','_saisons'],...Object.entries(FAM).map(([k,v])=>[k,...v])].map(([k,n,i])=>`<button class="chip" data-f="${k}" aria-pressed="${k===fam}">${pic(i)}${n==='Produits de la mer'?'Mer':n}</button>`).join('');
+ const G=Object.entries(FAM).map(([k,v])=>[v,(an?PRODUITS:q?PRODUITS:S).filter(p=>p.f===k&&ok(p)).sort((a,b)=>an?a.n.localeCompare(b.n,'fr'):(b.m.includes(mois)-a.m.includes(mois))||(a.m.length===12)-(b.m.length===12)||(fin(b)||deb(b))-(fin(a)||deb(a))||a.n.localeCompare(b.n,'fr'))]).filter(([,l])=>l.length);
+ const id=p=>PRODUITS.indexOf(p),nf=p=>{const n=avec(p).length;return n?`<span class="fr" title="${pl(n,'fiche')} du livre">${pic('_livre')}${n}</span>`:''};
+ const etat=p=>!p.m.includes(mois)?`<small>${esc(periodes(p)[0].toUpperCase()+periodes(p).slice(1))}</small>`:p.m.length===12?"<small>Toute l'année</small>":fin(p)?'<small class="fin">Dernier mois</small>':deb(p)?`<small class="nou">Arrive</small>`:`<small>${jusq(fini(p,mois))}</small>`;
+ $('prod').innerHTML=G.map(([v,l])=>an?`<div class="card anee"><div class="l t"><b>${v[0]}</b>${T.map(m=>`<span class="${m===mois?'ici':''}">${MO[m-1][0].toUpperCase()}</span>`).join('')}</div>${l.map(p=>`<button class="l" data-p="${id(p)}" aria-label="${esc(p.n)}, ${esc(periodes(p))}"><b>${pic(p.n)}${esc(court(p))}</b>${T.map(m=>`<span class="m${m===mois?' ici':''}${p.m.includes(m)?' o'+(m===1||!p.m.includes(m-1)?' d':'')+(m===12||!p.m.includes(m+1)?' e':''):''}"></span>`).join('')}</button>`).join('')}</div>`:`<h2>${pic(v[1])}${v[0]} <span>${l.length}</span></h2><div class="tu">${l.map(p=>`<button data-p="${id(p)}">${nf(p)}${pic(p.n)}<b>${esc(court(p))}</b>${etat(p)}</button>`).join('')}</div>`).join('')||'<p class="card" style="margin-bottom:20px">Aucun produit ne porte ce nom dans le calendrier.</p>';
+ const H=PRODUITS.filter(p=>p.f!=='m'&&p.m.includes(MAI)&&p.m.length<12).sort((a,b)=>a.m.length-b.m.length).slice(0,10);
+ $('hm').textContent='De saison en '+MO[MAI-1];$('hs').innerHTML=H.map(p=>`<button data-p="${id(p)}">${pic(p.n)}${esc(p.n)}</button>`).join('');decor()}
+{const r=$('mois');let p=null,glisse=false;const ang=e=>{const b=r.firstChild.getBoundingClientRect(),k=b.width/412;return Math.atan2(e.clientY-b.top-264*k,e.clientX-b.left-206*k)*180/Math.PI};
+ r.onpointerdown=e=>{if(e.button)return;p={a:ang(e),cumul:0,depart:angle};glisse=false};
+ r.onpointermove=e=>{if(!p)return;let d=ang(e)-p.a;if(d>180)d-=360;if(d<-180)d+=360;p.a+=d;p.cumul+=d;if(!glisse&&Math.abs(p.cumul)<5)return;if(!glisse){glisse=true;r.setPointerCapture(e.pointerId);r.classList.add('prise')}
+  angle=p.depart+p.cumul;const v=angle,m=((Math.round(-angle/30)%12)+12)%12+1;if(m!==mois){mois=m;saisons();angle=v}r.style.setProperty('--r',v)};
+ const lache=()=>{if(!p)return;p=null;if(glisse){r.classList.remove('prise');void r.offsetWidth;tourne(+r.querySelector('.nb').textContent.split(' ')[0],sais(mois)[0]);setTimeout(()=>glisse=false,0)}};
+ r.onpointerup=r.onpointercancel=lache;r.onclick=e=>{if(glisse)return;const g=e.target.closest('g[data-m]');if(g)choisis(+g.dataset.m)};
+ r.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(d){e.preventDefault();choisis(mois+d)}};$('mav').onclick=()=>choisis(mois-1);$('map').onclick=()=>choisis(mois+1)}
+/* Un clic sur Favoris ouvre la rubrique et la liste ; un autre replie la liste. */
+const plie=v=>{const n=document.querySelector('nav');n.classList.toggle('plie',v);n.querySelector('a[href="#favoris"]').setAttribute('aria-expanded',!v);ls.set('plie',v)};plie(ls.get('plie',false));
+document.querySelector('nav').addEventListener('click',e=>{if(e.target.closest('a[href="#favoris"]'))plie(ici==='favoris'&&!document.querySelector('nav').classList.contains('plie'))});
+$('vue').onclick=e=>{const b=e.target.closest('button');if(b){affi=b.dataset.v;ls.set('saisons',affi);saisons()}};
+$('fam').onclick=e=>{const b=e.target.closest('button');if(b){fam=b.dataset.f;saisons()}};$('qp').oninput=saisons;
+function produit(p){const l=avec(p);peint($('dp'),RUB.livre);peint($('dp'),sais(p.m.includes(mois)?mois:p.m[0]).slice(1));$('dp').dataset.f='';pose($('pp'),p.n);$('pn').textContent=p.n;$('pt').textContent=(p.f==='m'?'Recommandé ':'De saison ')+periodes(p)+'.';
+ $('pm').innerHTML=T.map(m=>`<span class="${p.m.includes(m)?'o':''}">${CLE[m-1]}</span>`).join('');$('ph').textContent=l.length?'Dans le livre':'Aucune fiche du livre n\'utilise encore ce produit.';
+ $('pf').innerHTML=l.map(f=>`<button class="b" data-id="${esc(f.id)}">${pic(style(f)[3])}${esc(f.titre)}</button>`).join('');$('dp').showModal()}
+$('prod').onclick=$('hs').onclick=e=>{const b=e.target.closest('[data-p]');if(b)produit(PRODUITS[b.dataset.p])};
+$('px').onclick=()=>$('dp').close();$('pf').onclick=e=>{const b=e.target.closest('button');if(b){$('dp').close();vue=[];voir(b.dataset.id)}};
+
+/* ---- teinte et onglets ---- */
+const nuit=v=>{if(v)document.documentElement.dataset.t='nuit';else delete document.documentElement.dataset.t;$('nuit').setAttribute('aria-pressed',v);$('nuit').lastChild.textContent=v?'Mode jour':'Mode nuit';ls.set('teinte',v?'nuit':'jour')};
+nuit(ls.get('teinte')==='nuit');$('nuit').onclick=()=>nuit(document.documentElement.dataset.t!=='nuit');
+function outil(o){A('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===o));for(const x of['q','m','t'])$('o-'+x).hidden=x!==o}
+$('seg').onclick=e=>{const b=e.target.closest('button');if(b)outil(b.dataset.o)};
+$('mini').onclick=()=>{outil('m');location.hash='outils'};
+
+/* ---- quantités ---- */
+const nbr=s=>parseFloat(String(s).replace(/[\s\u00a0\u202f]/g,'').replace(',','.'));
+const surf=(s,m)=>{const v=String(s).split(/[x×*]/i).map(nbr);return m==='c'?v[0]*(v[1]??v[0]):m==='r'?v[0]**2:v[0]};
+const ecr=n=>(n>=100?Math.round(n):n>=10?Math.round(n*2)/2:n>=1?Math.round(n*10)/10:Math.round(n*100)/100).toLocaleString('fr-FR');
+/* Une ligne devient { v, w, u, nom } : quantité, borne haute éventuelle, unité, produit. */
+const FRAC={'½':.5,'¼':.25,'¾':.75,'⅓':1/3,'⅔':2/3},NB='(?:\\d+\\/\\d+|(?:\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+|\\d+)(?:[.,]\\d+)?(?:\\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔])';
+const UN='(?:kg|mg|g|grammes?|ml|cl|dl|l|litres?|cuillères?(?: à | rases? à )(?:soupe|café)|cuillerées?(?: à (?:soupe|café))?|c\\.? ?à ?\\.?[sc]\\.?|pincées?|gousses?|feuilles?|branches?|brins?|sachets?|tranches?|bottes?|pièces?|tours?|traits?|gouttes?)(?![\\p{L}])';
+const val=s=>{const f=s.match(/[½¼¾⅓⅔]/),x=s.replace(/[½¼¾⅓⅔]/,'').trim();if(x.includes('/')){const[a,b]=x.split('/');return a/b}return(x?nbr(x):0)+(f?FRAC[f[0]]:0)};
+const R1=new RegExp('^('+NB+')(?:\\s*(?:à|-|–|ou)\\s*('+NB+'))?\\s*('+UN+')?\\s*(.*)$','iu'),R2=new RegExp('^([\\p{L}][^:]*?)\\s*:\\s*('+NB+'.*)$','u'),R3=new RegExp('('+NB+')(\\s*)(?=(?:kg|g|ml|cl|dl|l|œufs?|jaunes?|blancs?)(?![\\p{L}\\d]))','giu');
+const TITRE=/^(pour|pâte|crème|garniture|appareil|sauce|finition|montage|décor|biscuit|sirop|ganache|glaçage|marinade|farce|accompagnement|levain|poolish|dorure|insert|mousse|bouillon|jus)\b/i;
+function ligne(l){l=l.trim().replace(/^[-•*]\s*/,'');const d=l.match(R2),m=(d?d[2]:l).match(R1);
+ if(!m)return/:$/.test(l)||(TITRE.test(l)&&!/\d/.test(l)&&l.length<60&&!/\.$/.test(l))?{ti:l.replace(/\s*:$/,'')}:{no:l};
+ let r=m[4],nom=d?d[1]+(r?' '+r:''):r.replace(/^(?:de |d['’]|du |des )/i,'');return{v:val(m[1]),w:m[2]?val(m[2]):null,u:m[3]||'',nom:nom?nom[0].toUpperCase()+nom.slice(1):'Quantité'}}
+const accord=(u,n)=>/^(kg|mg|g|ml|cl|dl|l|c\b.*)$/i.test(u)||!u?u:/^(cuill\S*)(.*)$/i.test(u)?u.replace(/^(cuill\S*?)s?(?=\s|$)/i,n>=2?'$1s':'$1'):u.replace(/s$/,'')+(n>=2?'s':'');
+// Seuls les nombres suivis d'une unité de poids, de volume ou d'œufs changent dans le texte : « T55 », « 82 % » ou « 24 cm » restent tels quels.
+const ajuste=(t,k)=>t.replace(R3,(x,n,e)=>ecr(val(n)*k)+e);
+const oeufs=(r,k)=>{const n=r.v*k;if(r.u||r.w||Math.abs(n-Math.round(n))<.05)return'';const g=/^jaunes?\b/i.test(r.nom)?20:/^blancs?\b/i.test(r.nom)?30:/^œufs?\b/i.test(r.nom)?50:0;return g?`<small>Environ ${Math.round(n*g)} g, à ${g} g pièce</small>`:''};
+/* Rendement annoncé dans le bandeau : « 20 tuiles », « Pour 8 personnes ». */
+function rendement(f){for(const s of String(f.infos||'').split('·')){if(/\d\s*(min|h|°|%|kcal|j)(?![\p{L}])/iu.test(s))continue;const m=s.match(/(\d+)(?:\s*à\s*\d+)?\s+([\p{L}]+)/u);if(m)return[m[1],m[2]]}return['1','recette']}
+const EX={id:'',nom:'Pâte à crêpes',ing:'500 g de farine\n4 œufs\n1 l de lait entier\n60 g de beurre\n5 g de sel fin',mode:'n',q1:'4',q2:'10',un:'portions',ex:1};
+let S=(o=>o&&'ing'in o&&typeof o.ing==='string'?{id:'',nom:'Liste collée',un:'portions',...o}:{...EX})(ls.get('quantites'));if(S.ing===EX.ing&&!S.id)S={...EX,...S,nom:EX.nom,ex:1};
+S.k??=surf(S.q2,S.mode)/surf(S.q1,S.mode)||1;
+function choix(){const q=sans($('qr').value.trim()),R=range('maurice').concat(range('marcel').filter(f=>f.ingredients)),l=R.filter(f=>!q||sans(f.titre+' '+f.categorie).includes(q));$('qr').hidden=R.length<7;
+ $('cl').innerHTML=l.map(f=>`<button data-id="${esc(f.id)}" data-f style="${teint(style(f))}" aria-pressed="${S.id===f.id}">${pic(style(f)[3])}<span>${esc(f.titre)}</span></button>`).join('')||`<p class="mut sm">${R.length?'Aucune recette à ce nom.':'Les recettes rangées dans le livre apparaîtront ici. En attendant, vous pouvez lire un PDF ou coller une liste.'}</p>`;
+ $('coller').setAttribute('aria-pressed',!S.id)}
+$('qr').oninput=choix;
+function prend(o){S={mode:'n',k:1,...o};$('ing').hidden=true;$('q1').value=S.q1;$('q2').value=S.q1;S.q2=S.q1;$('corr').setAttribute('aria-expanded',false);choix();calc()}
+async function charge(f){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});
+ if(!f.ingredients&&f.pdf){$('ri').textContent='Lecture des ingrédients…';try{const x=await lire(new File([await octets(f)],'x.pdf'));if(x.ingredients){f.infos||=x.infos;f.partage?f.ingredients=x.ingredients:maj(f,{ingredients:x.ingredients});if(S.id===f.id){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:x.ingredients,q1:n,un})}return}}catch{}if(S.id===f.id){calc();montre()}}
+ if(innerWidth<1000)$('res').scrollIntoView({block:'start'})}
+$('cl').onclick=e=>{const b=e.target.closest('button');if(b)charge(F.find(f=>f.id===b.dataset.id))};
+const montre=()=>{$('ing').hidden=false;$('corr').setAttribute('aria-expanded',true)};
+$('coller').onclick=()=>{prend({id:'',nom:'Liste collée',ing:'',q1:'4',un:'portions'});montre();$('ing').focus()};
+$('lirepdf').onclick=()=>$('file2').click();$('file2').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('ri').textContent='Lecture du PDF…';try{const x=await lire(f),[n,un]=rendement(x);prend({id:'',nom:x.titre,ing:x.ingredients,q1:n,un,projet:x.projet,categorie:x.categorie});if(!x.ingredients){montre();toast('Aucune liste « Ingrédients » trouvée dans ce PDF.')}}catch(er){calc();toast('Ce PDF ne peut pas être lu.')}};
+$('corr').onclick=()=>{const o=$('ing').hidden;$('ing').hidden=!o;$('corr').setAttribute('aria-expanded',o);if(o)$('ing').focus()};
+$('ing').oninput=()=>{S.ing=$('ing').value;if(S.ex){S.ex=0;S.nom='Liste collée'}calc()};
+$('ing').onchange=()=>{const f=F.find(x=>x.id===S.id);if(f&&f.ingredients!==S.ing){if(f.partage){f.ingredients=S.ing;return}maj(f,{ingredients:S.ing});toast('Liste corrigée dans le livre')}};
+let RL=[];
+function calc(sauf){const m=S.mode,k=S.k,ok=k>0&&isFinite(k),f=F.find(x=>x.id===S.id)||{projet:S.projet||'maurice',categorie:S.categorie||''},c=style(f);
+ ls.set('quantites',S);peint($('res'),c);pose($('rp'),c[3]);$('rn').textContent=S.nom+(S.ex?' (exemple)':'');if($('ing').value!==S.ing)$('ing').value=S.ing;
+ for(const i of['q1','q2'])if($(i)!==document.activeElement)$(i).value=S[i];
+ A('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));A('#ra [data-k]').forEach(b=>b.setAttribute('aria-pressed',Math.abs(b.dataset.k-k)<.001));
+ const u=m==='n'?S.un:m==='r'?'diamètre, cm':'L × l, cm';$('l1').textContent=`Fiche (${u})`;$('l2').textContent=`Je veux (${u})`;
+ $('aide').textContent=(m==='n'?'':'Calcul sur la surface, à hauteur égale'+(m==='c'?', par exemple 40 × 30. ':'. '))+'Vous pouvez aussi modifier une quantité ci-dessous\u00a0: toutes les autres suivent.';
+ $('coef').textContent=ok?'Quantités × '+(Math.round(k*100)/100).toLocaleString('fr-FR'):'Deux valeurs à indiquer';
+ A('[data-s]').forEach(b=>b.disabled=m==='c');RL=S.ing.split('\n').filter(l=>l.trim()).map(ligne);const n=RL.filter(r=>r.v!=null).length;
+ $('ri').textContent=n?pl(n,'ingrédient')+(n>1?' lus':' lu'):'Aucun ingrédient lu. Collez ou corrigez la liste en bas.';
+ if(!ok)return;const kk=k;
+ if(sauf!=null){A('#out .li[data-i]').forEach(d=>{const r=RL[d.dataset.i];if(+d.dataset.i!==sauf)rempli(d,r,kk);else d.querySelector('small')?.remove()});return}
+ $('out').innerHTML=(n?'<div class="li te1"><span>Ingrédient</span><span>Fiche</span><span>Quantité adaptée</span></div>':'')+RL.map((r,i)=>r.ti?`<div class="li ti">${esc(r.ti)}</div>`:r.no?`<div class="li no">${esc(r.no)}</div>`:`<div class="li" data-i="${i}"><span class="nm"></span><span>${ecr(r.v)}${r.w?' à '+ecr(r.w):''} ${esc(r.u)}</span><label class="ne${r.w?' wi':''}"><input id="r${i}" inputmode="decimal" aria-label="${esc(r.nom)}, quantité adaptée"${r.w?' readonly':''}><span></span></label></div>`).join('');
+ A('#out .li[data-i]').forEach(d=>rempli(d,RL[d.dataset.i],kk))}
+function rempli(d,r,k){d.querySelector('.nm').innerHTML=esc(ajuste(r.nom,k))+oeufs(r,k);d.querySelector('input').value=ecr(r.v*k)+(r.w?' à '+ecr(r.w*k):'');d.querySelector('.ne span').textContent=accord(r.u,r.v*k)}
+const facteur=(k,sauf)=>{S.k=k;const a=nbr(S.q1),fmt=x=>(Math.round(x*100)/100).toLocaleString('fr-FR');S.q2=S.mode==='n'?fmt(a*k):S.mode==='r'?fmt(a*Math.sqrt(k)):k===1?S.q1:'';calc(sauf)};
+$('out').oninput=e=>{const i=+e.target.closest('.li').dataset.i,v=nbr(e.target.value);if(v>0&&RL[i].v)facteur(v/RL[i].v,i)};$('out').onchange=()=>calc();
+for(const i of['q1','q2'])$(i).oninput=()=>{S[i]=$(i).value;S.k=surf(S.q2,S.mode)/surf(S.q1,S.mode);calc()};
+$('mode').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.m===S.mode)return;const f=F.find(x=>x.id===S.id);S.mode=b.dataset.m;S.q1=S.mode==='n'?(f?rendement(f)[0]:'4'):S.mode==='r'?'24':'40 × 30';S.q2=S.q1;S.k=1;calc()};
+$('ra').onclick=e=>{const b=e.target.closest('[data-k]');if(b)facteur(+b.dataset.k)};
+A('[data-s]').forEach(b=>b.onclick=()=>{S.q2=Math.max(1,(nbr(S.q2)||0)+ +b.dataset.s).toLocaleString('fr-FR');S.k=surf(S.q2,S.mode)/surf(S.q1,S.mode);calc()});
+$('cop').onclick=()=>navigator.clipboard.writeText(S.nom+'\n'+RL.map(r=>r.ti||r.no||[ecr(r.v*S.k)+(r.w?' à '+ecr(r.w*S.k):''),accord(r.u,r.v*S.k),ajuste(r.nom,S.k)].filter(Boolean).join(' ')).join('\n')).then(()=>toast('Quantités copiées'),()=>toast('Copie refusée par le navigateur'));
+
+/* ---- minuteurs ---- */
+const alerte=t=>window.SAPERE==='win'&&new Notification('Sapere',{body:t});
+let M=ls.get('minuteurs',[]),ac=null;const sauve=()=>ls.set('minuteurs',M);
+const hms=s=>{s=Math.max(0,Math.ceil(s));const h=s/3600|0,m=(s%3600)/60|0,z=n=>String(n).padStart(2,'0');return(h?h+':'+z(m):m)+':'+z(s%60)};
+const reste=t=>t.pause??(t.fin-Date.now())/1e3;
+function bip(){if(!ac)return;for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3)}}
+const son=()=>{try{ac??=new AudioContext();ac.resume()}catch{}};
+function lance(n,m){if(!(m>0))return toast('Durée à indiquer en minutes');son();M.push({id:Date.now(),n:n||'Minuteur',fin:Date.now()+m*6e4});sauve();minut()}
+function minut(){$('tm').innerHTML=M.map(t=>`<div class="tm card" data-id="${t.id}"><h3>${esc(t.n)}</h3><output></output><p class="sm" data-h></p><div class="row" style="margin-top:10px"><button class="b" data-a="p">${t.pause!=null?'Reprendre':'Pause'}</button><button class="b" data-a="u">+1 min</button><button class="b" data-a="x">Retirer</button></div></div>`).join('');tic()}
+function tic(){for(const c of $('tm').children){const t=M.find(x=>x.id==c.dataset.id);if(!t)continue;const r=reste(t);c.querySelector('output').textContent=r>0?hms(r):'Terminé';c.classList.toggle('fin',r<=0);c.querySelector('[data-h]').textContent=t.pause!=null?'En pause':(r>0?'Fin à ':'Fini à ')+new Date(t.fin).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
+ {const p=[...M].sort((a,b)=>reste(a)-reste(b)).find(t=>t.pause==null);$('mini').hidden=!p;if(p){$('mini').children[1].textContent=p.n;$('mini').children[2].textContent=reste(p)>0?hms(reste(p)):'Terminé'}}
+ for(const t of M)if(reste(t)<=0&&!t.ok){t.ok=1;sauve();bip();alerte(t.n+' : terminé');toast(t.n+' : terminé')}}
+setInterval(tic,500);
+$('tf').onsubmit=e=>{e.preventDefault();lance($('tn').value.trim(),nbr($('tv').value));$('tn').value=''};
+A('button[data-t]').forEach(b=>b.onclick=()=>{const[n,m]=b.dataset.t.split('|');lance(n,+m)});
+$('tm').onclick=e=>{const a=e.target.dataset.a;if(!a)return;son();const t=M.find(x=>x.id==e.target.closest('.tm').dataset.id);
+ if(a==='x')M=M.filter(x=>x!==t);if(a==='u'){if(t.pause!=null)t.pause+=60;else t.fin=Math.max(t.fin,Date.now())+6e4;t.ok=0}
+ if(a==='p'&&(t.pause!=null||reste(t)>0)){if(t.pause!=null){t.fin=Date.now()+t.pause*1e3;delete t.pause}else t.pause=reste(t)}sauve();minut()};
+$('te').innerHTML=TEMPS.map(([t,d])=>{const m=t.match(/^(\S+ °C) (.*)/);return`<div class="te card"><div><b>${m[1]}</b><div class="sm mut">${m[2]}</div></div><div>${d}</div></div>`}).join('');
+
+/* ---- sommaire et export ---- */
+function sommaire(){let pg=2;const tot=F.reduce((n,f)=>n+(f.pages||1),0);$('sinfo').textContent=F.length?`${pl(F.length,'fiche')}, ${pl(tot,'page')}. Les flèches changent l'ordre dans chaque partie.`:'Le sommaire se remplit dès que des fiches sont rangées dans le livre.';$('exp').hidden=!F.length||!dl;
+ $('som').innerHTML=F.length?Object.entries(PARTS).map(([k,v])=>{const l=range(k);return l.length?`<div class="so card"><h2>${pic(v[2])}${v[0]}</h2><ol>${l.map((f,i)=>`<li><span class="n">${i+1}</span>${pic(style(f)[3])}<span><b>${esc(f.titre)}</b><br><span class="sm mut">${esc(f.categorie)}</span></span><button class="b" data-id="${esc(f.id)}" data-d="-1" aria-label="Monter ${esc(f.titre)}"${i?'':' disabled'}>↑</button><button class="b" data-id="${esc(f.id)}" data-d="1" aria-label="Descendre ${esc(f.titre)}"${i<l.length-1?'':' disabled'}>↓</button></li>`).join('')}</ol></div>`:''}).join(''):''}
+$('som').onclick=async e=>{const b=e.target.closest('[data-d]');if(!b)return;const f=F.find(x=>x.id===b.dataset.id),l=range(f.projet),i=l.indexOf(f),j=i+ +b.dataset.d;if(!l[j])return;[l[i],l[j]]=[l[j],l[i]];const ch=l.map((x,n)=>[x,n]).filter(([x,n])=>x.ordre!==n);ch.forEach(([x,n])=>x.ordre=n);sommaire();livre();try{for(const[x,n]of ch)await db.doc('fiches/'+x.id).update({ordre:n})}catch(er){toast('Ordre non enregistré : '+er.message)}};
+const win=s=>s.replace(/[\u202f\u00a0]/g,' ').replace(/[^\x20-\x7e\xa1-\xff–—‘’“”œŒ€…]/g,'');
+async function relier(dit){const L=await script(CDN+'pdf-lib/1.17.1/pdf-lib.min.js','PDFLib'),{PDFDocument,StandardFonts,rgb}=L,out=await PDFDocument.create(),n=await out.embedFont(StandardFonts.Helvetica),g=await out.embedFont(StandardFonts.HelveticaBold);
+ const li=[];for(const[k,v]of Object.entries(PARTS)){const l=range(k);if(l.length){li.push([v[0],v[1]]);l.forEach(f=>li.push(f))}}
+ const PP=34,ns=Math.ceil(li.length/PP);let pg=ns+1;const nums=new Map;for(const x of li)if(!Array.isArray(x)){nums.set(x,pg);pg+=x.pages||1}
+ for(let s=0;s<ns;s++){const p=out.addPage([595.28,841.89]);let y=770;p.drawText(s?'Sommaire (suite)':'Sommaire',{x:48,y,size:26,font:g});y-=42;
+  for(const x of li.slice(s*PP,s*PP+PP)){if(Array.isArray(x)){const c=[1,3,5].map(i=>parseInt(x[1].slice(i,i+2),16)/255);p.drawText(x[0],{x:48,y,size:13,font:g,color:rgb(...c)})}else{let t=win(x.titre);while(n.widthOfTextAtSize(t,10.5)>430)t=t.slice(0,-2)+'…';p.drawText(t,{x:48,y,size:10.5,font:n});const z=String(nums.get(x));p.drawText(z,{x:547-n.widthOfTextAtSize(z,10.5),y,size:10.5,font:n})}y-=20}}
+ const fs=li.filter(x=>!Array.isArray(x));for(const[i,f]of fs.entries()){dit(`Assemblage de la fiche ${i+1} sur ${fs.length}…`);const d=await PDFDocument.load(await octets(f));(await out.copyPages(d,d.getPageIndices())).forEach(p=>out.addPage(p))}
+ return out.save()}
+$('exp').onclick=async()=>{$('exp').disabled=true;const dit=t=>$('expe').textContent=t;try{const o=await relier(dit);dit('');await dl.save({filename:'Sapere.pdf',data:new Blob([o],{type:'application/pdf'})})}catch(e){dit('Le livre n\'a pas été exporté : '+(e.message||'enregistrement annulé'))}$('exp').disabled=false};
+
+/* ---- partage ---- */
+const heure=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+let sonde;function partage(o){if(o){const av=PA?.role;PA=o;if(av!==o.role)livre()}const p=PA||{},r=p.role,w=!!p.web,mt=(i,v)=>$(i).hidden=!v;
+ $('bp').hidden=!PA;$('bp').lastChild.textContent=w?'Installer':r==='auteur'?(p.erreur?'Partage à vérifier':'Livre partagé'):r==='lecteur'?'Livre reçu':'Partager';
+ $('dst').textContent=w?'Garder Sapere sous la main':'Partage du livre';mt('dse',p.erreur);$('dse').textContent=p.erreur||'';
+ const nu=!w&&r!=='auteur'&&r!=='lecteur';mt('s-seul',nu||p.sanscle);mt('s-suivre',nu);mt('s-auteur',r==='auteur');mt('s-win',r==='auteur');mt('s-lecteur',r==='lecteur');mt('s-tel',w);mt('s-pc',w&&p.windows);mt('sq',!w&&!nu);
+ $('sa').textContent=(p.site||'').replace('https://','');$('sm').textContent=p.occupe?(p.avance||'Envoi')+'…':p.maj&&!p.erreur?`${pl(p.nombre,'fiche')} en ligne, publication du ${heure(p.maj)}.`:'';$('sr').disabled=!!p.occupe;
+ $('sw').textContent=p.windows?`L'installateur${p.appli?' de la version '+p.appli.replace(/\.0$/,''):''} est en ligne. Le bouton de téléchargement est sur la page du livre, et les prochaines versions partiront toutes seules.`:"Choisissez l'installateur que vous avez reçu : la page du livre proposera de le télécharger, déjà réglé pour recevoir vos fiches.";
+ $('sl').textContent=`Livre de ${p.source||'son auteur'} : ${pl(p.nombre||0,'fiche')}.`;$('sq').textContent=r==='auteur'?'Arrêter le partage depuis ce PC':'Ne plus recevoir ce livre';
+ if(/^[a-z\d-]+$/i.test(p.source||''))$('spc').href=`https://github.com/${p.source}/${p.source.toLowerCase()}.github.io/releases/latest/download/Sapere_${p.source}.exe`;
+ clearTimeout(sonde);if(p.occupe&&$('ds').open)sonde=setTimeout(etatPartage,1200)}
+const etatPartage=()=>window.SAPERE_PARTAGE?.().then(partage,()=>{});
+const agit=async(b,a,x)=>{b.disabled=true;try{partage(await window.SAPERE_PARTAGE(a,x));return true}catch(e){partage({...PA,erreur:e.message});return false}finally{b.disabled=false}};
+$('bp').onclick=()=>{partage();$('sq').dataset.ok='';$('ds').showModal();etatPartage()};$('dsx').onclick=()=>$('ds').close();
+$('fc').onsubmit=async e=>{e.preventDefault();const c=$('cg').value;$('cg').value='';if(c)await agit(e.submitter,'connecter',{cle:c})};
+$('fs').onsubmit=async e=>{e.preventDefault();if(await agit(e.submitter,'suivre',{source:$('cs').value}))toast('Livre reçu : '+pl(PA.nombre,'fiche'))};
+$('sr').onclick=e=>agit(e.target,'publier');$('si').onclick=async e=>{const t=e.target.textContent;e.target.textContent='Envoi, quelques minutes…';await agit(e.target,'installateur');e.target.textContent=t};
+$('sc').onclick=()=>navigator.clipboard.writeText(PA.site).then(()=>toast('Adresse copiée'),()=>toast('Copie refusée'));
+$('sq').onclick=e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent=PA.role==='auteur'?'Confirmer : les fiches déjà en ligne y restent':'Confirmer : les fiches reçues disparaissent';return}b.dataset.ok='';agit(b,'quitter')};
+$('vq').onclick=()=>{maj(cur,{prive:!cur.prive});$('vq').textContent=cur.prive?'Partager cette fiche':'Ne pas partager';toast(cur.prive?'Fiche retirée du livre partagé':'Fiche ajoutée au livre partagé')};
+addEventListener('nouvelles',e=>{const n=e.detail;toast(n.length===1?'Nouvelle fiche : '+n[0]:n.length+' nouvelles fiches dans le livre');etatPartage()});
+addEventListener('partage-erreur',()=>toast('Livre indisponible pour le moment. Vérifiez la connexion.'));
+setTimeout(etatPartage,600);setInterval(etatPartage,6e4);
+
+/* ---- mise à jour de l'application (Windows) ---- */
+let guetMaj;function encart(o){const e=o.etat,v=o.version?.replace(/\.0$/,''),mt=(i,x)=>$(i).hidden=!x,mo=n=>Math.round(n/1e6);clearTimeout(guetMaj);mt('mj',e);if(!e)return;
+ pose($('mji'),e==='faite'?'_ok':'_maj');$('mjt').textContent={prete:`Sapere ${v} est prête`,telecharge:'Téléchargement',installe:'Installation',faite:'Sapere est à jour'}[e];
+ $('mjs').textContent={prete:'Vous avez la '+o.actuelle.replace(/\.0$/,''),telecharge:o.recu?`${mo(o.recu)} Mo sur ${mo(o.taille)}`:'Préparation…',installe:'Sapere se ferme puis se rouvre.',faite:`Version ${v} installée`}[e];
+ mt('mjb',e==='telecharge');$('mjb').firstChild.style.width=o.taille?Math.min(100,(o.recu||0)/o.taille*100)+'%':0;mt('mje',o.erreur);$('mje').textContent=o.erreur||'';mt('mjo',e==='prete');$('mjo').textContent=o.erreur?'Réessayer':'Mettre à jour';
+ const l=e==='prete'&&o.nouveautes?.length;mt('mjn',l);if(!l)mt('mjl',false);else if($('mjl').childElementCount!==l||$('mjl').dataset.v!==v){$('mjl').dataset.v=v;$('mjl').replaceChildren(...o.nouveautes.map(t=>{const x=document.createElement('li');x.textContent=t;return x}))}
+ if(e==='telecharge')guetMaj=setTimeout(etatMaj,700)}
+const etatMaj=()=>window.SAPERE_MAJ?.().then(encart,()=>{});
+$('mjo').onclick=()=>{noter();window.SAPERE_MAJ('installer').then(encart,()=>{});setTimeout(etatMaj,300)};
+$('mjn').onclick=()=>{const o=$('mjl').hidden;$('mjl').hidden=!o;$('mjn').setAttribute('aria-expanded',o);$('mjn').textContent=o?'Masquer les nouveautés':'Voir les nouveautés'};
+if(window.SAPERE_MAJ){for(const t of[300,4000,9000])setTimeout(etatMaj,t);setInterval(etatMaj,15e3)}
+
+/* ---- démarrage ---- */
+function tout(){livre();saisons();sommaire()}
+calc();minut();tout();
+const hors=()=>{if(!db)$('etat').textContent='Les fiches s\'affichent une fois connecté au compte Claude. Les saisons et les outils fonctionnent dès maintenant.'};
+(async()=>{const t=setTimeout(hors,10000),u=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+ u('downloads').then(d=>{dl=d;sommaire()});u('assets').then(a=>{assets=a});
+ const d=await u('db');if(!d){clearTimeout(t);return hors()}
+ d.collection('fiches').onSnapshot(s=>{clearTimeout(t);db=d;const o=cur?.id;F=s.docs.map(x=>({...x.data(),id:x.id}));if(o)cur=F.find(f=>f.id===o)||cur;tout()},e=>{clearTimeout(t);$('etat').textContent='Le livre ne s\'ouvre pas : '+e.message})
+})();
+}
