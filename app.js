@@ -7,7 +7,7 @@ const PARTS={maurice:['Recettes','#9a4a12','_recettes'],marcel:['Savoirs','#1f5f
 let PA=null,vue=[],db=null,assets=null,dl=null,F=[],part='',chem=[],cat='',fav=false,mois=new Date().getMonth()+1,fam='',cur=null,pend=[];
 /* ---- pictogrammes et couleurs ---- */
 /* Les noms en _ sont des traits fins : leur couleur est --c, blanche sur un fond foncé (voir .l dans index.html). Les produits restent des images en couleur. */
-const TRAIT={_livre:'#1d5a85',_partage:'#4d5968',_sommaire:'#3f4a5a',_note:'#3f4a5a',_ordi:'#3f4a5a',_tel:'#3f4a5a',_savoirs:'#1f5f66',_chimie:'#1f5f66',_label:'#1f5f66',_couteau:'#1f5f66',_marche:'#1f5f66',_vins:'#7a1c30',_bulles:'#1f4d3a',_favoris:'#a82424',_viande:'#8e1b1b',_volaille:'#8e1b1b',_saisons:'#2f6b3a',_legumes:'#2f5d3a',_ok:'#2f6b3a',_fruits:'#a63d50',_mer:'#1d5a85',_maj:'#1d5a85',_hiver:'#2f5878',_printemps:'#8c2f55',_patisserie:'#8c2f55',_ete:'#a66300',_automne:'#8f3b14',_pain:'#7a4d22',_fromage:'#8a6400',_base:'#5a554e'},trait=k=>TRAIT[k]||'#9a4a12';
+const TRAIT={_livre:'#1d5a85',_partage:'#4d5968',_sommaire:'#3f4a5a',_note:'#3f4a5a',_outils:'#9a4a12',_ordi:'#3f4a5a',_tel:'#3f4a5a',_savoirs:'#1f5f66',_chimie:'#1f5f66',_label:'#1f5f66',_couteau:'#1f5f66',_marche:'#1f5f66',_vins:'#7a1c30',_bulles:'#1f4d3a',_favoris:'#a82424',_viande:'#8e1b1b',_volaille:'#8e1b1b',_saisons:'#2f6b3a',_legumes:'#2f5d3a',_ok:'#2f6b3a',_fruits:'#a63d50',_mer:'#1d5a85',_maj:'#1d5a85',_hiver:'#2f5878',_printemps:'#8c2f55',_patisserie:'#8c2f55',_ete:'#a66300',_automne:'#8f3b14',_pain:'#7a4d22',_fromage:'#8a6400',_base:'#5a554e'},trait=k=>TRAIT[k]||'#9a4a12';
 const src={},pic=k=>!PIC[k]?'':k[0]==='_'?`<svg class="pi l" viewBox="0 0 24 24" style="--c:${trait(k)}" aria-hidden="true">${PIC[k]}</svg>`:`<img class="pi" alt="" src="${src[k]??='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128">'+PIC[k]+'</svg>')}">`;
 const pose=(e,k)=>{e.innerHTML=pic(k);e.style.display='contents'};
 A('[data-pic]').forEach(e=>pose(e,e.dataset.pic));
@@ -32,7 +32,7 @@ let ici='livre';
 function decor(){peint(document.body,ici==='saisons'?sais(mois).slice(1):RUB[ici])}
 /* L'adresse porte aussi la partie et le dossier ouverts (#livre/maurice/Pâtisserie/Les crèmes) : le bouton Retour marche. */
 const adresse=(p,c=[])=>'#livre'+[p,...c].filter(Boolean).map(x=>'/'+encodeURIComponent(x)).join('');
-function route(){let s;try{s=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{s=[]}ici=['livre','favoris','saisons','outils','sommaire'].find(x=>x===s[0])||'livre';part=ici==='livre'&&Object.hasOwn(PARTS,s[1]||'')?s[1]:'';chem=part?s.slice(2):[];const v=ici==='favoris'?'livre':ici;fav=ici==='favoris';A('section[id^=v-]').forEach(s=>s.hidden=s.id!=='v-'+v);A('aside nav a').forEach(a=>a.hash==='#'+ici?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));decor()}
+function route(){let s;try{s=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{s=[]}ici=['livre','favoris','saisons','outils','sommaire'].find(x=>x===s[0])||'livre';part=ici==='livre'&&Object.hasOwn(PARTS,s[1]||'')?s[1]:'';chem=part?s.slice(2):[];const v=ici==='favoris'?'livre':ici;fav=ici==='favoris';A('section[id^=v-]').forEach(s=>s.hidden=s.id!=='v-'+v);if(ici==='outils')outil({quantites:'q',minuteur:'m',temperatures:'t'}[s[1]]||ls.get('outil','q'));A('aside nav a').forEach(a=>a.hash==='#'+ici||ici==='outils'&&a.dataset.o===ls.get('outil','q')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));decor()}
 addEventListener('hashchange',()=>{cat='';$('q').value='';route();livre();scrollTo(0,0)});route();
 
 /* ---- livre ---- */
@@ -93,7 +93,7 @@ $('dv').onkeydown=e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key
 $('dv').onclose=()=>{noter();cur=null;$('pages').replaceChildren()};
 $('vf').onclick=()=>{maj(cur,{fav:!cur.fav});$('vf').textContent=cur.fav?'Retirer des favoris':'Mettre en favori'};
 $('vd').onclick=async()=>{const f=cur;try{await dl.save({filename:f.fichier||'Fiche.pdf',data:new Blob([await octets(f)],{type:'application/pdf'})})}catch(e){toast('Téléchargement annulé')}};
-$('va').onclick=()=>{const f=cur;$('dv').close();outil('q');location.hash='outils';charge(f)};
+$('va').onclick=()=>{const f=cur;$('dv').close();location.hash='outils/quantites';charge(f)};
 $('ve').onclick=()=>{const f=cur;$('dv').close();pend=[{...f,edit:true}];revue()};
 
 /* ---- import ---- */
@@ -217,9 +217,13 @@ $('px').onclick=()=>$('dp').close();$('pf').onclick=e=>{const b=e.target.closest
 /* ---- teinte et onglets ---- */
 const nuit=v=>{if(v)document.documentElement.dataset.t='nuit';else delete document.documentElement.dataset.t;$('nuit').setAttribute('aria-pressed',v);$('nuit').lastChild.textContent=v?'Mode jour':'Mode nuit';ls.set('teinte',v?'nuit':'jour')};
 nuit(ls.get('teinte')==='nuit');$('nuit').onclick=()=>nuit(document.documentElement.dataset.t!=='nuit');
-function outil(o){A('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===o));for(const x of['q','m','t'])$('o-'+x).hidden=x!==o}
-$('seg').onclick=e=>{const b=e.target.closest('button');if(b)outil(b.dataset.o)};
-$('mini').onclick=()=>{outil('m');location.hash='outils'};
+/* L'outil ouvert est dans l'adresse (#outils/minuteur) ; #outils seul rouvre le dernier utilisé. */
+function outil(o){ls.set('outil',o);$('ot').textContent={q:'Quantités',m:'Minuteur',t:'Températures'}[o];A('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===o));for(const x of['q','m','t'])$('o-'+x).hidden=x!==o}
+$('seg').onclick=e=>{const b=e.target.closest('button');if(b)location.hash='outils/'+{q:'quantites',m:'minuteur',t:'temperatures'}[b.dataset.o]};
+$('mini').onclick=()=>location.hash='outils/minuteur';
+/* Outils se déplie comme Favoris : un clic ouvre, un autre replie. */
+const plieO=v=>{$('no').setAttribute('aria-expanded',!v);ls.set('plieOutils',v)};plieO(ls.get('plieOutils',false));
+$('no').addEventListener('click',()=>plieO(ici==='outils'&&$('no').getAttribute('aria-expanded')==='true'));
 
 /* ---- quantités ---- */
 const nbr=s=>parseFloat(String(s).replace(/[\s\u00a0\u202f]/g,'').replace(',','.'));
