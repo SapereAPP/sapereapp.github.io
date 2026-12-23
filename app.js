@@ -82,11 +82,14 @@ $('q').oninput=livre;
 $('grid').onclick=e=>{const b=e.target.closest('.fiche');if(!b)return;const f=F.find(x=>x.id===b.dataset.id);if(!e.target.closest('.co'))return voir(f.id);maj(f,{fav:!f.fav});A('.fiche').find(x=>x.dataset.id===f.id)?.querySelector('.co').focus({preventScroll:true})};
 
 /* ---- lecture d'une fiche ---- */
-const noter=()=>{const v=$('vn').value;if(cur&&v!==(cur.note||''))maj(cur,{note:v})};
+const noter=()=>{const v=$('vn').value;if(cur&&v!==(cur.note||''))return maj(cur,{note:v})};
+/* La note s'enregistre pendant la frappe, quand l'appli passe à l'arrière-plan, et avant la fermeture (SAPERE_FIN, appelé par main.js). */
+let frappe,encours;$('vn').oninput=()=>{clearTimeout(frappe);frappe=setTimeout(noter,600)};addEventListener('visibilitychange',()=>{if(document.hidden)noter()});
+window.SAPERE_FIN=async()=>{document.activeElement?.blur?.();noter();await encours};
 async function voir(id){const f=F.find(x=>x.id===id);if(!f)return;noter();cur=f;$('dv').scrollTop=0;{const i=vue.indexOf(id);$('vp').disabled=i<1;$('vs').disabled=i<0||i>=vue.length-1}$('vt').textContent=f.titre;peint($('dv'),style(f));pose($('vi'),style(f)[3]);$('vn').value=f.note||'';$('vf').textContent=f.fav?'Retirer des favoris':'Mettre en favori';$('va').hidden=f.projet!=='maurice';$('vd').hidden=!dl;$('ve').hidden=!!f.partage;$('vq').hidden=PA?.role!=='auteur';$('vq').textContent=f.prive?'Partager cette fiche':'Ne pas partager';$('pages').textContent='Chargement de la fiche…';if(!$('dv').open)$('dv').showModal();
- try{const d=await ouvrir(await octets(f)),cs=[];for(let i=1;i<=d.numPages;i++)cs.push(await dessine(await d.getPage(i),Math.min(1800,Math.max(1200,900*devicePixelRatio))));if(cur===f){$('pages').replaceChildren(...cs);cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label',f.titre+', page '+(i+1))})}}
- catch(e){if(cur===f)$('pages').textContent='La fiche ne s\'affiche pas : '+e.message}}
-const maj=async(f,o)=>{Object.assign(f,o);livre();sommaire();try{await db.doc('fiches/'+f.id).update(o)}catch(e){toast('Modification non enregistrée : '+e.message)}};
+ try{const d=await ouvrir(await octets(f)),cs=[];for(let i=1;i<=d.numPages;i++)cs.push(await dessine(await d.getPage(i),Math.min(1800,Math.max(1200,900*devicePixelRatio))));if(cur?.id===id){$('pages').replaceChildren(...cs);cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label',f.titre+', page '+(i+1))})}}
+ catch(e){if(cur?.id===id)$('pages').textContent='La fiche ne s\'affiche pas : '+e.message}}
+const maj=(f,o)=>encours=(async()=>{Object.assign(f,o);livre();sommaire();try{await db.doc('fiches/'+f.id).update(o)}catch(e){toast('Modification non enregistrée : '+e.message)}})();
 $('vx').onclick=()=>$('dv').close();
 const pas=d=>{const i=vue.indexOf(cur?.id)+d;if(cur&&vue[i])voir(vue[i])};$('vp').onclick=()=>pas(-1);$('vs').onclick=()=>pas(1);
 $('dv').onkeydown=e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')pas(-1);if(e.key==='ArrowRight')pas(1)};
@@ -119,7 +122,8 @@ async function lire(file){
  return{fichier:file.name,blob:new Blob([buf],{type:'application/pdf'}),vig,projet,categorie:c,titre,infos,texte,ingredients,pages:d.numPages}}
 /* Dossier proposé : celui qui est ouvert, sinon un dossier existant du même nom que la catégorie. */
 const chemins=p=>[...new Set(F.filter(f=>f.projet===p).flatMap(f=>{const s=segs(f);return s.map((_,i)=>s.slice(0,i+1).join('/'))}))].sort((a,b)=>a.localeCompare(b,'fr'));
-const propose=p=>part===p.projet&&chem.length?chem.join('/'):chemins(p.projet).find(d=>sans(d.split('/').pop())===sans(p.categorie||''))||p.categorie||'';
+/* Une fiche remplacée reste dans son dossier. */
+const propose=p=>jumelle(p)?dos(jumelle(p)):part===p.projet&&chem.length?chem.join('/'):chemins(p.projet).find(d=>sans(d.split('/').pop())===sans(p.categorie||''))||p.categorie||'';
 const memes=(a,b)=>{if(a.byteLength!==b.byteLength)return false;a=new Uint8Array(a);b=new Uint8Array(b);return a.every((x,i)=>x===b[i])};
 /* files : fichiers PDF. Pour un dossier entier, chacun porte .chemin, la liste des dossiers qui le contiennent. */
 async function importer(files,lot){
@@ -218,12 +222,20 @@ $('px').onclick=()=>$('dp').close();$('pf').onclick=e=>{const b=e.target.closest
 const nuit=v=>{if(v)document.documentElement.dataset.t='nuit';else delete document.documentElement.dataset.t;$('nuit').setAttribute('aria-pressed',v);$('nuit').lastChild.textContent=v?'Mode jour':'Mode nuit';ls.set('teinte',v?'nuit':'jour')};
 nuit(ls.get('teinte')==='nuit');$('nuit').onclick=()=>nuit(document.documentElement.dataset.t!=='nuit');
 /* L'outil ouvert est dans l'adresse (#outils/minuteur) ; #outils seul rouvre le dernier utilisé. */
-function outil(o){ls.set('outil',o);$('ot').textContent={q:'Quantités',m:'Minuteur',t:'Températures'}[o];A('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===o));for(const x of['q','m','t'])$('o-'+x).hidden=x!==o}
-$('seg').onclick=e=>{const b=e.target.closest('button');if(b)location.hash='outils/'+{q:'quantites',m:'minuteur',t:'temperatures'}[b.dataset.o]};
-$('mini').onclick=()=>location.hash='outils/minuteur';
+function outil(o){ls.set('outil',o);$('ot').textContent={q:'Quantités',m:'Minuteur',t:'Températures'}[o];for(const x of['q','m','t'])$('o-'+x).hidden=x!==o}
+$('mini').onclick=$('mini2').onclick=()=>location.hash='outils/minuteur';
 /* Outils se déplie comme Favoris : un clic ouvre, un autre replie. */
 const plieO=v=>{$('no').setAttribute('aria-expanded',!v);ls.set('plieOutils',v)};plieO(ls.get('plieOutils',false));
-$('no').addEventListener('click',()=>plieO(ici==='outils'&&$('no').getAttribute('aria-expanded')==='true'));
+const etroit=matchMedia('(max-width:820px)');
+$('no').addEventListener('click',e=>{const o=$('no').getAttribute('aria-expanded')==='true';if(etroit.matches){e.preventDefault();return plieO(o)}plieO(ici==='outils'&&o)});
+/* Menu du téléphone : s'ouvre avec les trois barres, se ferme en choisissant, en touchant à côté, en le poussant vers la gauche ou avec Échap. */
+$('hl').prepend(document.querySelector('.mq svg').cloneNode(true));
+const menu=v=>{const R=document.documentElement;if(R.classList.contains('menu')===v)return;R.classList.toggle('menu',v);$('mb').setAttribute('aria-expanded',v);for(const e of[document.querySelector('main'),document.querySelector('.haut')])e.inert=v;if(v)$('menu').querySelector('a').focus({preventScroll:true});else $('mb').focus({preventScroll:true})};
+$('mb').onclick=()=>menu(true);$('voile').onclick=()=>menu(false);etroit.onchange=()=>menu(false);
+$('menu').addEventListener('click',e=>{if(e.target.closest('#fl button,#bp')||e.target.closest('nav a:not(#no)')&&!e.target.closest('.ch'))menu(false)});
+document.querySelector('aside nav a[href="#favoris"] .ch').addEventListener('click',e=>{if(etroit.matches){e.preventDefault();e.stopPropagation();plie(!document.querySelector('aside nav').classList.contains('plie'))}});
+addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
+{let x=null,y;$('menu').addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});$('menu').addEventListener('touchend',e=>{const t=e.changedTouches[0];if(x!==null&&x-t.clientX>60&&Math.abs(t.clientY-y)<60)menu(false);x=null},{passive:true})}
 
 /* ---- quantités ---- */
 const nbr=s=>parseFloat(String(s).replace(/[\s\u00a0\u202f]/g,'').replace(',','.'));
@@ -240,10 +252,12 @@ function ligne(l){l=l.trim().replace(/^[-•*]\s*/,'');const d=l.match(R2),m=(d?
  let r=m[4],nom=d?d[1]+(r?' '+r:''):r.replace(/^(?:de |d['’]|du |des )/i,'');return{v:val(m[1]),w:m[2]?val(m[2]):null,u:m[3]||'',nom:nom?nom[0].toUpperCase()+nom.slice(1):'Quantité'}}
 const accord=(u,n)=>/^(kg|mg|g|ml|cl|dl|l|c\b.*)$/i.test(u)||!u?u:/^(cuill\S*)(.*)$/i.test(u)?u.replace(/^(cuill\S*?)s?(?=\s|$)/i,n>=2?'$1s':'$1'):u.replace(/s$/,'')+(n>=2?'s':'');
 // Seuls les nombres suivis d'une unité de poids, de volume ou d'œufs changent dans le texte : « T55 », « 82 % » ou « 24 cm » restent tels quels.
-const ajuste=(t,k)=>t.replace(R3,(x,n,e)=>ecr(val(n)*k)+e);
+// Quand la ligne compte des pièces, « de 150 g » est le poids d'une pièce : il ne change pas.
+const compteP=u=>!/^(?:(?:kg|mg|g|ml|cl|dl|l)$|gramm|litre)/i.test(u||'');
+const ajuste=(t,k,u='g')=>t.replace(R3,(x,n,e,i)=>compteP(u)&&/(?:^|\s)(?:de |d['’](?:environ )?)$/i.test(t.slice(0,i))&&!t.slice(0,i).includes('(')?x:ecr(val(n)*k)+e);
 const oeufs=(r,k)=>{const n=r.v*k;if(r.u||r.w||Math.abs(n-Math.round(n))<.05)return'';const g=/^jaunes?\b/i.test(r.nom)?20:/^blancs?\b/i.test(r.nom)?30:/^œufs?\b/i.test(r.nom)?50:0;return g?`<small>Environ ${Math.round(n*g)} g, à ${g} g pièce</small>`:''};
 /* Rendement annoncé dans le bandeau : « 20 tuiles », « Pour 8 personnes ». */
-function rendement(f){for(const s of String(f.infos||'').split('·')){if(/\d\s*(min|h|°|%|kcal|j)(?![\p{L}])/iu.test(s))continue;const m=s.match(/(\d+)(?:\s*à\s*\d+)?\s+([\p{L}]+)/u);if(m)return[m[1],m[2]]}return['1','recette']}
+function rendement(f){for(const s of String(f.infos||'').split('·')){if(/\d\s*(min|h|°|%|kcal|j)(?![\p{L}])/iu.test(s))continue;const m=s.match(/((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?)(?:\s*à\s*\d+)?\s+([\p{L}]+)/u);if(m)return[m[1],m[2]]}return['1','recette']}
 const EX={id:'',nom:'Pâte à crêpes',ing:'500 g de farine\n4 œufs\n1 l de lait entier\n60 g de beurre\n5 g de sel fin',mode:'n',q1:'4',q2:'10',un:'portions',ex:1};
 let S=(o=>o&&'ing'in o&&typeof o.ing==='string'?{id:'',nom:'Liste collée',un:'portions',...o}:{...EX})(ls.get('quantites'));if(S.ing===EX.ing&&!S.id)S={...EX,...S,nom:EX.nom,ex:1};
 S.k??=surf(S.q2,S.mode)/surf(S.q1,S.mode)||1;
@@ -276,14 +290,14 @@ function calc(sauf){const m=S.mode,k=S.k,ok=k>0&&isFinite(k),f=F.find(x=>x.id===
  if(sauf!=null){A('#out .li[data-i]').forEach(d=>{const r=RL[d.dataset.i];if(+d.dataset.i!==sauf)rempli(d,r,kk);else d.querySelector('small')?.remove()});return}
  $('out').innerHTML=(n?'<div class="li te1"><span>Ingrédient</span><span>Fiche</span><span>Quantité adaptée</span></div>':'')+RL.map((r,i)=>r.ti?`<div class="li ti">${esc(r.ti)}</div>`:r.no?`<div class="li no">${esc(r.no)}</div>`:`<div class="li" data-i="${i}"><span class="nm"></span><span>${ecr(r.v)}${r.w?' à '+ecr(r.w):''} ${esc(r.u)}</span><label class="ne${r.w?' wi':''}"><input id="r${i}" inputmode="decimal" aria-label="${esc(r.nom)}, quantité adaptée"${r.w?' readonly':''}><span></span></label></div>`).join('');
  A('#out .li[data-i]').forEach(d=>rempli(d,RL[d.dataset.i],kk))}
-function rempli(d,r,k){d.querySelector('.nm').innerHTML=esc(ajuste(r.nom,k))+oeufs(r,k);d.querySelector('input').value=ecr(r.v*k)+(r.w?' à '+ecr(r.w*k):'');d.querySelector('.ne span').textContent=accord(r.u,r.v*k)}
+function rempli(d,r,k){d.querySelector('.nm').innerHTML=esc(ajuste(r.nom,k,r.u))+oeufs(r,k);d.querySelector('input').value=ecr(r.v*k)+(r.w?' à '+ecr(r.w*k):'');d.querySelector('.ne span').textContent=accord(r.u,r.v*k)}
 const facteur=(k,sauf)=>{S.k=k;const a=nbr(S.q1),fmt=x=>(Math.round(x*100)/100).toLocaleString('fr-FR');S.q2=S.mode==='n'?fmt(a*k):S.mode==='r'?fmt(a*Math.sqrt(k)):k===1?S.q1:'';calc(sauf)};
 $('out').oninput=e=>{const i=+e.target.closest('.li').dataset.i,v=nbr(e.target.value);if(v>0&&RL[i].v)facteur(v/RL[i].v,i)};$('out').onchange=()=>calc();
 for(const i of['q1','q2'])$(i).oninput=()=>{S[i]=$(i).value;S.k=surf(S.q2,S.mode)/surf(S.q1,S.mode);calc()};
 $('mode').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.m===S.mode)return;const f=F.find(x=>x.id===S.id);S.mode=b.dataset.m;S.q1=S.mode==='n'?(f?rendement(f)[0]:'4'):S.mode==='r'?'24':'40 × 30';S.q2=S.q1;S.k=1;calc()};
 $('ra').onclick=e=>{const b=e.target.closest('[data-k]');if(b)facteur(+b.dataset.k)};
 A('[data-s]').forEach(b=>b.onclick=()=>{S.q2=Math.max(1,(nbr(S.q2)||0)+ +b.dataset.s).toLocaleString('fr-FR');S.k=surf(S.q2,S.mode)/surf(S.q1,S.mode);calc()});
-$('cop').onclick=()=>navigator.clipboard.writeText(S.nom+'\n'+RL.map(r=>r.ti||r.no||[ecr(r.v*S.k)+(r.w?' à '+ecr(r.w*S.k):''),accord(r.u,r.v*S.k),ajuste(r.nom,S.k)].filter(Boolean).join(' ')).join('\n')).then(()=>toast('Quantités copiées'),()=>toast('Copie refusée par le navigateur'));
+$('cop').onclick=()=>navigator.clipboard.writeText(S.nom+'\n'+RL.map(r=>r.ti||r.no||[ecr(r.v*S.k)+(r.w?' à '+ecr(r.w*S.k):''),accord(r.u,r.v*S.k),ajuste(r.nom,S.k,r.u)].filter(Boolean).join(' ')).join('\n')).then(()=>toast('Quantités copiées'),()=>toast('Copie refusée par le navigateur'));
 
 /* ---- minuteurs ---- */
 const alerte=t=>window.SAPERE==='win'&&new Notification('Sapere',{body:t});
@@ -296,7 +310,7 @@ const nomme=m=>'Minuteur '+(m<60||m%60&&m<90?m+' min':(m/60|0)+' h'+(m%60?' '+m%
 function lance(n,m){if(!(m>0)||m>1440)return toast('Indiquez une durée entre 1 minute et 24 heures');son();M.push({id:Date.now()+Math.random(),n:n||nomme(m),fin:Date.now()+m*6e4,d:m*60});sauve();minut();$('tm').lastChild.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function minut(){$('tm').innerHTML=M.map(t=>`<div class="tm" data-id="${t.id}"><input value="${esc(t.n)}" aria-label="Nom du minuteur" maxlength="60"><div class="an"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90"/><circle cx="100" cy="100" r="90" pathLength="100"/></svg><div><output></output><span data-h></span></div></div><div class="bs"><button class="b" data-a="p">${t.pause!=null?'Reprendre':'Pause'}</button><button class="b" data-a="u">+ 1 min</button><button class="b" data-a="x">Arrêter</button></div></div>`).join('');tic()}
 function tic(){for(const c of $('tm').children){const t=M.find(x=>x.id==c.dataset.id);if(!t)continue;const r=reste(t),o=c.querySelector('output'),h=r>0?hms(r):'Terminé';t.d??=Math.max(r,60);o.textContent=h;o.className=h.length>5?'lg':'';c.classList.toggle('fin',r<=0);const a=r>0?Math.min(100,r/t.d*100):100;c.querySelectorAll('circle')[1].style.strokeDasharray=a+' 100';c.querySelector('[data-h]').textContent=t.pause!=null?'En pause':(r>0?'Fin à ':'à ')+new Date(t.fin).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
- {const p=[...M].sort((a,b)=>reste(a)-reste(b)).find(t=>t.pause==null);$('mini').hidden=!p;if(p){$('mini').children[1].textContent=p.n;$('mini').children[2].textContent=reste(p)>0?hms(reste(p)):'Terminé'}}
+ {const p=[...M].sort((a,b)=>reste(a)-reste(b)).find(t=>t.pause==null);$('mini').hidden=$('mini2').hidden=!p;if(p){$('mini2').children[1].textContent=reste(p)>0?hms(reste(p)):'Terminé';$('mini').children[1].textContent=p.n;$('mini').children[2].textContent=reste(p)>0?hms(reste(p)):'Terminé'}}
  for(const t of M)if(reste(t)<=0&&!t.ok){t.ok=1;sauve();bip();alerte(t.n+' : terminé');toast(t.n+' : terminé')}}
 setInterval(tic,500);
 $('tf').onsubmit=e=>{e.preventDefault();lance('',Math.round(nbr($('tv').value)))};
