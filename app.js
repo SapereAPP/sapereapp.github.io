@@ -52,6 +52,8 @@ const rangs=p=>{const m={};for(const f of F)if(f.projet===p&&Number.isFinite(f.r
 const range=p=>{const m=rangs(p),n=Object.keys(m).length,r=f=>m[segs(f)[0]]??1e6;return F.filter(f=>f.projet===p).sort((a,b)=>n&&(r(a)-r(b)||segs(a)[0].localeCompare(segs(b)[0],'fr'))||tri(a,b))};
 const COULC={brun:['Brun','#5b3a1e','#c8863a','#fbf5ea'],orange:['Orange','#9a4a12','#e0843a','#fdf2e8'],jaune:['Jaune','#9a7000','#f2c230','#fff8e1'],vert:['Vert','#2f5d3a','#6aa84f','#f1f7ec'],canard:['Bleu canard','#1f5f66','#4aa8a0','#e9f4f2'],bleu:['Bleu','#1d5a85','#4aa3d8','#edf6fb'],rose:['Rose','#8c2f55','#e0709a','#fdf0f4'],rouge:['Rouge','#8e1b1b','#d94a4a','#fbeeee'],bordeaux:['Bordeaux','#5a1220','#a63d50','#f8edef'],gris:['Gris','#3a3631','#a89f8e','#f6f5f2']};
 const styleC=(p,nom,l)=>{const s=styleD(p,[nom]),k=l.find(f=>Object.hasOwn(COULC,f.coul||''))?.coul,t=COULC[k];return t?[t[1],t[2],t[3],s[3],k]:s},picC=s=>s[4]?pic(s[3]).replace(/--c:[^"]*/,'--c:'+s[0]):pic(s[3]);
+/* Un sous-dossier prend la couleur de son propre nom s'il en a une (Poisson, bleu), sinon celle de sa collection. */
+const styleS=(p,ch)=>{for(let i=ch.length;--i;){const x=STYLES.find(([q,r])=>q===p&&r.source!=='(?:)'&&r.test(sans(ch[i])));if(x)return x[2]}return styleC(p,ch[0],parmi(range(p),[ch[0]]))};
 const collections=p=>{const g=new Map,m=rangs(p);for(const f of range(p)){const k=segs(f)[0];(g.get(k)||g.set(k,[]).get(k)).push(f)}return[...g].map(([nom,l])=>({p,nom,l,st:styleC(p,nom,l),moi:l.every(f=>!f.partage)})).sort((a,b)=>(m[a.nom]??1e6)-(m[b.nom]??1e6)||a.nom.localeCompare(b.nom,'fr'))};
 /* Une fiche qui entre dans une collection en prend le rang et la couleur. Seuls les champs qui changent sont écrits. */
 const herite=(p,nom)=>{const g=F.filter(f=>f.projet===p&&segs(f)[0]===nom);return{rang:rangs(p)[nom]??null,coul:g.find(f=>f.coul)?.coul??null}},net=(f,o)=>Object.fromEntries(Object.entries(o).filter(([k,v])=>(f[k]??null)!==(v??null)));
@@ -62,30 +64,29 @@ function saison(){const V=PRODUITS.filter(p=>p.f!=='m'&&p.m.includes(MAI)),li=l=
  return ar.length?`En ${MO[MAI-1]} arrivent : ${li(ar)}.`:fi.length?`Dernier mois pour : ${li(fi)}.`:`${V.length} fruits et légumes sont de saison en ${MO[MAI-1]}.`}
 const ICO=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`,PLUS=ICO('M12 5v14M5 12h14'),OK=ICO('M5 12.500l4.500 4.500L19 7.500');
 const coucou=()=>{const h=new Date().getHours();return(h>=18||h<4?'Bonsoir':'Bonjour')+' chef'};
-function carte(c){const v=c.l.filter(f=>f.vignette).slice(0,3).reverse();
- return`<div class="cx" data-f data-p="${c.p}" data-c="${esc(c.nom)}" style="${teint(c.st)}"><a href="${esc(adresse(c.p,[c.nom]))}" draggable="false"><span class="cv n${v.length}">${v.map(f=>`<img alt="" loading="lazy" draggable="false" src="${url(f.vignette)}">`).join('')||picC(c.st)}</span><span class="ba">${picC(c.st)}<span><b>${esc(c.nom)}</b><small>${pl(c.l.length,'fiche')}</small></span></span></a>${org&&c.moi?`<span class="ed"><button data-ed aria-label="Modifier ${esc(c.nom)}">${ICO('M4 20h4L19 9l-4-4L4 16z')}</button>${c.fixe?'':`<button data-gl aria-label="Déplacer ${esc(c.nom)}, avec les flèches du clavier ou en glissant">${ICO('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01')}</button>`}</span>`:''}</div>`}
+function carte(c){const ch=c.ch||[c.nom],v=c.l.filter(f=>f.vignette).slice(0,3).reverse();
+ return`<div class="cx" data-f data-p="${c.p}" data-c="${esc(c.nom)}" data-d="${esc(ch.join('/'))}" style="${teint(c.st)}"><a href="${esc(adresse(c.p,ch))}" draggable="false"><span class="cv n${v.length}">${v.map(f=>`<img alt="" loading="lazy" draggable="false" src="${url(f.vignette)}">`).join('')||picC(c.st)}</span><span class="ba">${picC(c.st)}<span><b>${esc(c.nom)}</b><small>${pl(c.l.length,'fiche')}</small></span></span></a>${org&&c.moi?`<span class="ed"><button data-ed aria-label="Modifier ${esc(c.nom)}">${ICO('M4 20h4L19 9l-4-4L4 16z')}</button>${c.fixe?'':`<button data-gl aria-label="Déplacer ${esc(c.nom)}, avec les flèches du clavier ou en glissant">${ICO('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01')}</button>`}</span>`:''}</div>`}
 function livre(){
  if(tire)return;
  const favs=F.filter(f=>f.fav).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
  $('n-l').textContent=F.length||'';$('n-f').textContent=favs.length||'';
  $('fl').innerHTML=favs.map(f=>`<button data-id="${esc(f.id)}">${pic(style(f)[3])}<span>${esc(f.titre)}</span></button>`).join('')||'<p>Touchez le cœur d\'une fiche pour la garder ici.</p>';
- let l=[],u=[];
+ let l=[],u=[],D=[];
  // Un dossier vidé ou renommé n'existe plus : on remonte d'un niveau.
  if(chem.length&&db){const t=range(part);let c=chem;while(c.length&&!(u=parmi(t,c)).length)c=c.slice(0,-1);if(c.length<chem.length){chem=c;if(!c.length)part=acc.split('/')[1]||'';history.replaceState(history.state,'',c.length?adresse(part,c):acc)}}
  const mien=F.some(f=>!f.partage);if(!mien||!db)org=false;
  const q=sans($('q').value.trim()).split(/\s+/).filter(Boolean),dans=!neuf&&chem.length>0,ouvert=dans||!!neuf,trouve=q.length>0&&!ouvert,maison=!fav&&!ouvert&&!trouve,coche=ouvert&&(org||!!neuf);
  for(const i of sel)if(!F.some(f=>f.id===i))sel.delete(i);
- if(neuf){l=range(neuf.p).filter(f=>!f.partage);const s=neuf.coul?COULC[neuf.coul].slice(1):styleD(neuf.p,[neuf.nom]);peint($('ct'),s);$('ctp').innerHTML='';$('ctt').textContent=neuf.nom;$('cts').textContent='Touchez les fiches à y ranger';$('sfil').innerHTML=''}
- else if(dans){l=u;const s=styleC(part,chem[0],parmi(range(part),[chem[0]]));peint($('ct'),s);$('ctp').innerHTML=picC(s);$('ctt').textContent=chem[0];$('cts').textContent=org?'Touchez les fiches à déplacer':pl(l.length,'fiche');
-  // Une ligne de filtres par niveau de sous-dossier.
-  $('sfil').innerHTML=chem.map((_,n)=>{const c=chem.slice(0,n+1),o=sous(parmi(range(part),c),n+1),bt=(x,t,on)=>`<button class="chip" data-h="${esc(adresse(part,x))}" aria-pressed="${on}">${esc(t)}</button>`;return o.length?`<div class="row" role="group" aria-label="Filtrer ${esc(c.at(-1))}">${bt(c,'Tout',chem.length===n+1)}${o.map(x=>bt([...c,x],x,chem[n+1]===x)).join('')}</div>`:''}).join('')}
+ if(neuf){l=range(neuf.p).filter(f=>!f.partage);const s=neuf.coul?COULC[neuf.coul].slice(1):styleD(neuf.p,[neuf.nom]);peint($('ct'),s);$('ctp').innerHTML='';$('ctt').textContent=neuf.nom;$('cts').textContent='Touchez les fiches à y ranger'}
+ else if(dans){const n=chem.length,s=styleS(part,chem);l=u.filter(f=>segs(f).length<=n);D=sous(u,n).map(x=>{const ch=[...chem,x],k=parmi(u,ch);return{p:part,nom:x,ch,l:k,st:styleS(part,ch),moi:k.every(f=>!f.partage),fixe:true}});
+  peint($('ct'),s);$('ctp').innerHTML=picC(s);$('ctt').textContent=chem.at(-1);$('cts').textContent=org?(l.length?'Touchez les fiches à déplacer':'Ouvrez un sous-dossier pour déplacer ses fiches'):(n>1?'Dans '+chem.slice(0,-1).join(', ')+' : ':'')+pl(u.length,'fiche')}
  else{const base=fav?favs:trouve?(part?[part]:Object.keys(PARTS)).flatMap(range):[];l=base.filter(f=>!q.length||(h=>q.every(m=>h.includes(m)))(sans([f.titre,f.categorie,dos(f),f.infos,f.texte,f.note].join(' '))))}
  const cs=fav?[...new Map(l.filter(f=>f.categorie).map(f=>[f.categorie,f]))]:[];if(!cs.some(([c])=>c===cat))cat='';if(cat)l=l.filter(f=>f.categorie===cat);
  $('cats').innerHTML=cs.length>1?`<button class="chip" data-c="" aria-pressed="${!cat}">${pic('_livre')}Toutes</button>`+cs.map(([c,f])=>`<button class="chip" data-f style="${teint(style(f))}" data-c="${esc(c)}" aria-pressed="${c===cat}">${pic(style(f)[3])}${esc(c)}</button>`).join(''):'';
  const range1=maison&&org;
  $('lt').textContent=fav?'Mes favoris':trouve?'Recherche':range1?'Réorganiser':coucou();$('ls').textContent=fav?pl(favs.length,'fiche')+' à portée de main':trouve?pl(l.length,'fiche')+(l.length>1?' trouvées':' trouvée'):range1?'Glissez une collection pour changer l\'ordre. Le crayon change son nom ou sa couleur.':saison();
  vue=l.map(f=>f.id);document.body.classList.toggle('org',org||!!neuf);
- $('tete').hidden=ouvert;$('ct').hidden=!ouvert;$('sfil').hidden=!dans;$('cherche').hidden=ouvert||range1;$('add').hidden=fav||range1;$('orgb').hidden=!maison||!mien||!db||!F.length;$('ctr').hidden=!!neuf||!mien;$('cta').hidden=coche;
+ $('tete').hidden=ouvert;$('ct').hidden=!ouvert;$('doss').innerHTML=D.map(carte).join('');$('autres').hidden=!D.length||!l.length;$('ctb').setAttribute('aria-label',dans&&chem.length>1?'Retour à '+chem.at(-2):'Retour au livre');$('cherche').hidden=ouvert||range1;$('add').hidden=fav||range1;$('orgb').hidden=!maison||!mien||!db||!F.length;$('ctr').hidden=!!neuf||!mien;$('cta').hidden=coche;
  for(const b of[$('orgb'),$('ctr')]){b.classList.toggle('p',org);b.querySelector('span').textContent=org?'Terminé':'Réorganiser';b.querySelector('.i').style.display=org?'none':''}
  $('seg').hidden=fav||ouvert||!F.length;$('seg').innerHTML=[['','Tout'],...Object.entries(PARTS).map(([k,v])=>[k,v[0],v[2]])].map(([k,n,i])=>`<button class="chip" data-h="${adresse(k)}" aria-pressed="${part===k}">${i?pic(i):''}${n}</button>`).join('');
  $('accueil').hidden=!maison||!F.length;
@@ -103,9 +104,9 @@ function barre(){const n=sel.size;$('cbar').hidden=!n&&!neuf;$('cbn').textConten
 $('fl').onclick=e=>{const b=e.target.closest('button');if(b)voir(b.dataset.id)};
 $('cats').onclick=e=>{const b=e.target.closest('button');if(b){cat=b.dataset.c;livre()}};
 $('q').oninput=livre;
-/* Les filtres remplacent l'adresse au lieu de l'empiler : le bouton Retour ramène tout de suite à l'accueil. */
-$('seg').onclick=$('sfil').onclick=e=>{const b=e.target.closest('[data-h]');if(b)location.replace(b.dataset.h)};
-$('ctb').onclick=()=>{if(neuf){neuf=null;sel.clear();livre();scrollTo(0,posAcc)}else location.hash=acc};
+/* Les filtres de l'accueil remplacent l'adresse au lieu de l'empiler. */
+$('seg').onclick=e=>{const b=e.target.closest('[data-h]');if(b)location.replace(b.dataset.h)};
+$('ctb').onclick=()=>{if(neuf){neuf=null;sel.clear();livre();scrollTo(0,posAcc)}else location.hash=chem.length>1?adresse(part,chem.slice(0,-1)):acc};
 $('orgb').onclick=$('ctr').onclick=()=>{org=!org;sel.clear();livre()};
 $('grid').onclick=e=>{const b=e.target.closest('.fiche');if(!b)return;const f=F.find(x=>x.id===b.dataset.id);
  if(org||neuf){if(chem.length||neuf){if(f.partage)return;const s=!sel.has(f.id);s?sel.add(f.id):sel.delete(f.id);b.classList.toggle('pris',s);b.firstElementChild.setAttribute('aria-pressed',s);return barre()}}
@@ -122,6 +123,7 @@ function applique(L,dit){L=L.map(([f,o])=>[f.id,net(f,o)]).filter(([,o])=>Object
 const place=(f,d)=>({dossier:d,...herite(f.projet,d.split('/')[0])});
 const classe=(p,noms)=>applique(noms.flatMap((n,i)=>F.filter(f=>f.projet===p&&!f.partage&&segs(f)[0]===n).map(f=>[f,{rang:i+1}])));
 const noms=g=>[...g.querySelectorAll('.cx[data-c]')].sort((a,b)=>a.style.order-b.style.order).map(c=>c.dataset.c);
+$('doss').onclick=e=>{const c=e.target.closest('.cx');if(c&&e.target.closest('[data-ed]'))baptise({m:'edit',p:c.dataset.p,nom:c.dataset.c,ch:c.dataset.d.split('/')})};
 $('cols').onclick=e=>{const b=e.target.closest('button'),c=e.target.closest('.cx');if(!c)return;if(!b){posAcc=scrollY;return}if('neuf'in b.dataset){posAcc=scrollY;baptise({m:'neuf',p:b.dataset.neuf})}else if('ed'in b.dataset)baptise({m:'edit',p:c.dataset.p,nom:c.dataset.c})};
 /* Glisser : les cartes changent d'ordre à l'écran (order), sans quitter la page, pour que le doigt garde sa prise. */
 $('cols').onpointerdown=e=>{const h=e.target.closest('[data-gl]');if(!h||e.button||tire)return;e.preventDefault();const c=h.closest('.cx'),g=c.parentNode,L=[...g.querySelectorAll('.cx[data-c]')],r=c.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;let x=e.clientX,y=e.clientY;
@@ -136,14 +138,15 @@ $('cols').onpointerdown=e=>{const h=e.target.closest('[data-gl]');if(!h||e.butto
 $('cols').onkeydown=e=>{const h=e.target.closest('[data-gl]'),d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!h||!d)return;e.preventDefault();const c=h.closest('.cx'),{p,c:n}=c.dataset,L=collections(p).map(x=>x.nom),i=L.indexOf(n);if(!L[i+d])return;L.splice(i,1);L.splice(i+d,0,n);classe(p,L)};
 /* Nom et couleur. m : edit (collection existante), neuf (on choisira les fiches ensuite), sel (reçoit les fiches cochées), sous (sous-dossier pour les fiches cochées). */
 let nm=null;
-function baptise(o){nm=o;const c=o.m!=='edit'?null:collections(o.p).find(c=>c.nom===o.nom);nm.coul=c?.st?.[4]||'';$('dkt').textContent=c?'Modifier la collection':o.m==='sous'?'Nouveau filtre dans '+o.dans:'Nouvelle collection';$('dkn').value=c?o.nom:'';$('dkc').hidden=o.m==='sous';
+function baptise(o){nm=o;const so=o.m==='edit'&&o.ch?.length>1,c=o.m!=='edit'||so?null:collections(o.p).find(c=>c.nom===o.nom);nm.pere=so?o.ch.slice(0,-1):o.m==='sous'?o.dans.split('/'):null;nm.coul=c?.st?.[4]||'';$('dkt').textContent=c?'Modifier la collection':so?'Renommer le sous-dossier':nm.pere?'Nouveau sous-dossier dans '+nm.pere.at(-1):'Nouvelle collection';$('dkn').value=o.m==='edit'?o.nom:'';$('dkc').hidden=!!nm.pere;
  $('dkp').innerHTML=[['',['Couleur habituelle']],...Object.entries(COULC)].map(([k,t])=>`<button type="button" data-k="${k}" aria-label="${t[0]}" title="${t[0]}" aria-pressed="${k===nm.coul}" ${k?`style="--x:${t[2]};--y:${t[1]}"`:'class="auto"'}>${k?OK:'Auto'}</button>`).join('');verifie();$('dk').showModal();$('dkn').focus()}
 const lisNom=()=>$('dkn').value.replace(/\//g,' ').replace(/\s+/g,' ').trim();
-function verifie(){const n=lisNom(),L=nm.m==='sous'?sous(parmi(range(nm.p),[nm.dans]),1):collections(nm.p).map(c=>c.nom),j=L.find(x=>sans(x)===sans(n)&&!(nm.m==='edit'&&x===nm.nom));
- $('dko').disabled=!n;$('dke').textContent=!j?'':nm.m==='edit'?`« ${j} » existe déjà : les deux collections seront réunies.`:nm.m==='neuf'?`« ${j} » existe déjà : les fiches choisies y seront rangées.`:`« ${j} » existe déjà : les fiches y seront rangées.`;$('dko').textContent=nm.m==='edit'?(j?'Réunir':'Enregistrer'):nm.m==='neuf'?'Choisir les fiches':'Ranger ici';return j}
+function verifie(){const n=lisNom(),L=nm.pere?sous(parmi(range(nm.p),nm.pere),nm.pere.length):collections(nm.p).map(c=>c.nom),j=L.find(x=>sans(x)===sans(n)&&!(nm.m==='edit'&&x===nm.nom));
+ $('dko').disabled=!n;$('dke').textContent=!j?'':nm.m==='edit'?`« ${j} » existe déjà : les fiches seront réunies.`:nm.m==='neuf'?`« ${j} » existe déjà : les fiches choisies y seront rangées.`:`« ${j} » existe déjà : les fiches y seront rangées.`;$('dko').textContent=nm.m==='edit'?(j?'Réunir':'Enregistrer'):nm.m==='neuf'?'Choisir les fiches':'Ranger ici';return j}
 $('dkn').oninput=verifie;$('dkx').onclick=()=>$('dk').close();
 $('dkp').onclick=e=>{const b=e.target.closest('button');if(!b)return;nm.coul=b.dataset.k;A('button',$('dkp')).forEach(x=>x.setAttribute('aria-pressed',x===b))};
 $('dkf').onsubmit=e=>{e.preventDefault();const j=verifie(),n=j||lisNom(),{m,p}=nm;if(!n)return;$('dk').close();
+ if(m==='edit'&&nm.pere){const{pere,ch}=nm;return applique(parmi(F.filter(f=>f.projet===p),ch).filter(f=>!f.partage).map(f=>[f,{dossier:[...pere,n,...segs(f).slice(ch.length)].join('/')}]),j?`Réunies dans « ${n} »`:'Sous-dossier renommé')}
  if(m==='edit'){const l=F.filter(f=>f.projet===p&&segs(f)[0]===nm.nom),h=j?herite(p,j):{coul:nm.coul||null};return applique(l.map(f=>[f,{...(n!==nm.nom?{dossier:[n,...segs(f).slice(1)].join('/')}:{}),...h}]),j?`Réunies dans « ${n} »`:'Collection enregistrée')}
  if(m==='neuf'){neuf={p,nom:n,coul:j?'':nm.coul};sel.clear();livre();return scrollTo(0,0)}
  range2(m==='sous'?nm.dans+'/'+n:n,j||m==='sous'?null:nm.coul)};
@@ -151,9 +154,9 @@ $('dkf').onsubmit=e=>{e.preventDefault();const j=verifie(),n=j||lisNom(),{m,p}=n
 function range2(d,coul){const l=F.filter(f=>sel.has(f.id)&&!f.partage),n=l.length;sel.clear();return applique(l.map(f=>[f,{...place(f,d),...(coul?{coul}:{})}]),pl(n,'fiche')+(n>1?' rangées':' rangée')+' dans « '+clair(d)+' »')}
 $('cbo').onclick=()=>{if(neuf){const{nom,coul}=neuf;neuf=null;range2(nom,coul);return scrollTo(0,posAcc)}
  const l=F.filter(f=>sel.has(f.id)),ch=chemins(part);$('dmt').textContent='Déplacer '+pl(l.length,'fiche');
- $('dml').innerHTML=collections(part).map(c=>[c.nom,...ch.filter(d=>d.startsWith(c.nom+'/'))].map((d,i)=>{const la=l.every(f=>segs(f).join('/')===d),n=d.split('/').length-1;return`<button data-d="${esc(d)}"${la?' disabled':''} style="padding-left:${16+n*24}px">${i?'<i></i>':picC(c.st)}<span>${esc(d.split('/').pop())}</span>${la?'<small>ici</small>':''}</button>`}).join('')).join('')+`<button data-n="sous">${PLUS}<span>Nouveau filtre dans ${esc(chem[0])}</span></button><button data-n="sel">${PLUS}<span>Nouvelle collection</span></button>`;$('dm').showModal();$('dm').querySelector('.db').scrollTop=0};
+ $('dml').innerHTML=collections(part).map(c=>[c.nom,...ch.filter(d=>d.startsWith(c.nom+'/'))].map((d,i)=>{const la=l.every(f=>segs(f).join('/')===d),n=d.split('/').length-1;return`<button data-d="${esc(d)}"${la?' disabled':''} style="padding-left:${16+n*24}px">${i?'<i></i>':picC(c.st)}<span>${esc(d.split('/').pop())}</span>${la?'<small>ici</small>':''}</button>`}).join('')).join('')+`<button data-n="sous">${PLUS}<span>Nouveau sous-dossier dans ${esc(chem.at(-1))}</span></button><button data-n="sel">${PLUS}<span>Nouvelle collection</span></button>`;$('dm').showModal();$('dm').querySelector('.db').scrollTop=0};
 $('dmx').onclick=()=>$('dm').close();
-$('dml').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('dm').close();if(b.dataset.d)range2(b.dataset.d);else baptise({m:b.dataset.n,p:part,dans:chem[0]})};
+$('dml').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('dm').close();if(b.dataset.d)range2(b.dataset.d);else baptise({m:b.dataset.n,p:part,dans:chem.join('/')})};
 
 /* ---- lecture d'une fiche ---- */
 const noter=()=>{const v=$('vn').value;if(cur&&v!==(cur.note||''))return maj(cur,{note:v})};
