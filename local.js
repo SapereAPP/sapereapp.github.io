@@ -11,9 +11,10 @@ window.SAPERE_LIB='lib/';window.SAPERE='web';
  async function sync(){const r=await fetch('livre.json',{cache:'no-cache'});if(!r.ok)throw Error('Le livre ne répond pas pour le moment.');const j=await r.json(),o={};for(const[k,f]of Object.entries(j.fiches||{}))if(NOM(f.pdf))o[k]={...f,partage:1};
   const vues=garde('vues',null),n=vues?Object.keys(o).filter(k=>!vues.includes(k)).map(k=>o[k].titre):[];L=o;infos.source=String(j.auteur||'');infos.windows=!!j.windows;infos.nombre=Object.keys(o).length;infos.maj=+j.maj||0;try{localStorage.setItem('vues',JSON.stringify(Object.keys(o)))}catch{}
   await diffuse();if(n.length)dispatchEvent(new CustomEvent('nouvelles',{detail:n}));return infos}
- const db={collection:()=>({onSnapshot(f,ko){suivre.push(f);sync().catch(e=>{diffuse();dispatchEvent(new CustomEvent('partage-erreur',{detail:e.message}))})}}),doc:p=>{const id=p.split('/')[1];return{
+ /* Deux changements rapprochés sur une même fiche (favori puis note) passent l'un après l'autre : sinon le second efface le premier. */
+ let tour=Promise.resolve();const db={collection:()=>({onSnapshot(f,ko){suivre.push(f);sync().catch(e=>{diffuse();dispatchEvent(new CustomEvent('partage-erreur',{detail:e.message}))})}}),doc:p=>{const id=p.split('/')[1];return{
   set:x=>tx('fiches',s=>s.put(x,id)).then(diffuse),
-  update:async x=>{const a=(await tous('fiches'))[id];if(a)await tx('fiches',s=>s.put({...a,...x},id));else{const v=(await tous('perso'))[id]||{};for(const k of['fav','note','ordre'])if(k in x)v[k]=x[k];await tx('perso',s=>s.put(v,id))}await diffuse()},
+  update:x=>tour=tour.catch(()=>{}).then(async()=>{const a=(await tous('fiches'))[id];if(a)await tx('fiches',s=>s.put({...a,...x},id));else{const v=(await tous('perso'))[id]||{};for(const k of['fav','note','ordre'])if(k in x)v[k]=x[k];await tx('perso',s=>s.put(v,id))}await diffuse()}),
   delete:()=>tx('fiches',s=>s.delete(id)).then(diffuse)}}};
  const assets={upload:async b=>{navigator.storage?.persist?.();const id=crypto.randomUUID()+(b.type==='application/pdf'?'.pdf':'.jpg');await tx('blobs',s=>s.put(b,id));adr[id]=URL.createObjectURL(b);return{id}},delete:id=>tx('blobs',s=>s.delete(id))};
  const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e5)}};
