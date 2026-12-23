@@ -63,7 +63,7 @@ const herite=(p,nom)=>{const g=F.filter(f=>f.projet===p&&segs(f)[0]===nom);retur
 const COEUR='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C5 15 3 11.500 3 8.500A4.700 4.700 0 0 1 12 6.500 4.700 4.700 0 0 1 21 8.500C21 11.500 19 15 12 20z"/></svg>';
 const CHEV='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const parmi=(l,c)=>l.filter(f=>{const s=segs(f);return c.every((x,i)=>s[i]===x)}),sous=(l,n)=>[...new Set(l.map(f=>segs(f)[n]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
-function saison(){const V=PRODUITS.filter(p=>p.f!=='m'&&p.m.includes(MAI)),li=l=>l.slice(0,4).map(p=>court(p).toLowerCase()).join(', '),ar=V.filter(p=>!p.m.includes(prec(MAI))),fi=V.filter(p=>!p.m.includes(suit(MAI)));
+function saison(){const V=PRODUITS.filter(p=>'lf'.includes(p.f)&&p.m.includes(MAI)),li=l=>l.slice(0,4).map(p=>court(p).toLowerCase()).join(', '),ar=V.filter(p=>!p.m.includes(prec(MAI))),fi=V.filter(p=>!p.m.includes(suit(MAI)));
  return ar.length?`En ${MO[MAI-1]} arrivent : ${li(ar)}.`:fi.length?`Dernier mois pour : ${li(fi)}.`:`${V.length} fruits et légumes sont de saison en ${MO[MAI-1]}.`}
 const ICO=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`,PLUS=ICO('M12 5v14M5 12h14'),OK=ICO('M5 12.500l4.500 4.500L19 7.500');
 const coucou=()=>{const h=new Date().getHours();return(h>=18||h<4?'Bonsoir':'Bonjour')+' chef'};
@@ -317,11 +317,13 @@ addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');if(e.dataTransfer.files.length){location.hash='livre';importer(e.dataTransfer.files)}});
 
 /* ---- saisons ---- */
-const FAM={l:["Légumes","_legumes"],f:["Fruits","_fruits"],m:["Produits de la mer","_mer"]};
-const motif=p=>{if(p.n==='Maigre')return/(?:\d|(?:^|[^\p{L}])(?:de|du|un|le))\s+maigres?(?![\p{L}-])/u;const n=(p.x||p.n).toLowerCase().replace(/[-]/g,'[- ]').split(' ').map(m=>m+'(?:s|x)?').join(' ');const alt=p.x?'|'+p.n.split(',')[0].toLowerCase().split(' ').map(m=>m+'(?:s|x)?').join(' '):'';return new RegExp('(?:^|[^\\p{L}])(?:'+n+alt+')(?![\\p{L}-])','u')};
+const FAM={l:["Légumes","_legumes"],f:["Fruits","_fruits"],v:["Viandes et gibier","_viande"],m:["Produits de la mer","_mer"]};
+const motif=p=>{if(p.n==='Maigre')return/(?:\d|(?:^|[^\p{L}])(?:de|du|un|le))\s+maigres?(?![\p{L}-])/u;const n=(p.x||p.n).toLowerCase().replace(/[-]/g,'[- ]').split(' ').map(m=>m+'(?:s|x)?').join(' ');const alt=p.x?'|'+p.n.split(',')[0].toLowerCase().split(' ').map(m=>m+'(?:s|x)?').join(' '):'';const plus=PRODUITS.filter(q=>q!==p&&q.n.startsWith(court(p)+' ')).map(q=>q.n.slice(court(p).length+1).toLowerCase());if(p.n==='Céleri-branche')plus.push('rave');return new RegExp('(?:^|[^\\p{L}])(?:'+n+alt+')(?![\\p{L}-])'+(plus.length?'(?! (?:'+plus.join('|')+')s?(?!\\p{L}))':''),'u')};
 /* Ce qui porte le nom d'un produit sans en être : pomme de terre, amidon de maïs, tomates mûres, citron vert… */
-const nettoie=s=>s.toLowerCase().replace(/pommes?(?: de terre| dauphines?| duchesses?| pont-neuf| anna| macaire| allumettes?| frites| noisettes?)|(?:amidon|fécule|farine|semoule|huile|sirop) de (?:maïs|noix|noisettes?|pommes?|châtaignes?)|encres? de seiches?|citrons? verts?|(?<=\p{L}{4,} )(?<!(?:avec|pour|sans) )mûres?(?!\p{L})/gu,' ').replace(/pépins? de raisins?|graines? de (?:courge|potiron|fenouil)|noix de (muscade|beurre|coco|cajou|pécan|veau|jambon|saint)|pâte à choux?|poudre de noisettes? de beurre|beurre noisette|fond[s]? d'artichauts? en conserve/g,' ');
-const avec=p=>{const r=p.r??=motif(p);return F.filter(f=>f.projet!=='marius'&&r.test(f.net??=nettoie(f.titre+'\n'+(f.ingredients||(f.projet==='maurice'?f.texte:'')))))};
+const nettoie=s=>s.toLowerCase().replace(/pommes?(?: de terre| dauphines?| duchesses?| pont-neuf| anna| macaire| allumettes?| frites| noisettes?)|(?:amidon|fécule|farine|semoule|huile|sirop) de (?:maïs|noix|noisettes?|pommes?|châtaignes?)|encres? de seiches?|citrons? verts?|(?<=\p{L}{4,} )(?<!(?:avec|pour|sans) )mûres?(?!\p{L})/gu,' ').replace(/pépins? de raisins?|graines? de (?:courge|potiron|fenouil)|noix de (muscade|beurre|coco|cajou|pécan|veau|jambon|saint)|pâte à choux?|poudre de noisettes? de beurre|beurre noisette|fèves? (?:de cacao|(?:de )?tonka)|fond[s]? d'artichauts? en conserve/g,' ');
+/* Un fond de veau n'est pas du veau ; la pomme de terre, effacée pour ne pas compter comme une pomme, se cherche dans le texte entier. */
+const nettoieV=s=>s.toLowerCase().replace(/(?:fonds?|jus|bouillons?|graisse|gélatine|glace)(?: (?:brun|blanc|clair|lié|corsé))? (?:de |d')\p{L}+/gu,' ');
+const avec=p=>{const r=p.r??=motif(p),e=p.f==='v'||/^Pomme de terre/.test(p.n);return F.filter(f=>{if(f.projet==='marius')return false;const s=f.titre+'\n'+(f.ingredients||(f.projet==='maurice'?f.texte:''));return r.test(e?f.netV??=nettoieV(s):f.net??=nettoie(s))})};
 const CLE=['janv.','févr.','mars','avril','mai','juin','juil.','août','sept.','oct.','nov.','déc.'],MAI=new Date().getMonth()+1,suit=m=>m%12+1,prec=m=>(m+10)%12+1;
 let affi=ls.get('saisons','mois');
 const de=m=>(/^[aeiouâéè]/.test(MO[m-1])?"d'":'de ')+MO[m-1],jusq=m=>"Jusqu'en "+MO[m-1];
@@ -333,7 +335,7 @@ const TEINTES={_hiver:['#cfe3f3','#2f5878'],_printemps:['#fbd3e1','#a8386a'],_et
 let angle=null;const parts12=T.map(m=>{const pt=(r,a)=>{a=(a-90)*Math.PI/180;return(r*Math.cos(a)).toFixed(1)+' '+(r*Math.sin(a)).toFixed(1)},a=(m-1)*30,d=12.4,arc=R=>`M${pt(100,a-d+1.5)}L${pt(R,a-d)}A${R} ${R} 0 0 1 ${pt(R,a+d)}L${pt(100,a+d-1.5)}A100 100 0 0 0 ${pt(100,a-d+1.5)}z`;return{p:arc(182),g:arc(194),t:pt(143,a).split(' '),o:pt(171,a).split(' ')}});
 const maj1=s=>s[0].toUpperCase()+s.slice(1);
 function tourne(n,saison){const r=$('mois');
- if(angle===null){angle=-(mois-1)*30;r.innerHTML=`<svg viewBox="-206 -264 412 468" role="group"><g class="tr">${T.map((m,i)=>{const x=parts12[i];return`<g data-m="${m}"><path class="s"/><g class="n" style="--x:${x.t[0]}px;--y:${x.t[1]}px"><text y="6" font-size="18">${CLE[i]}</text></g>${m===MAI?`<circle cx="${x.o[0]}" cy="${x.o[1]}" r="4.500"/>`:''}</g>`}).join('')}</g><g class="fl"><path d="M-78-258H78A14 14 0 0 1 92-244V-228A14 14 0 0 1 78-214H15L0-194L-15-214H-78A14 14 0 0 1-92-228V-244A14 14 0 0 1-78-258z"/><text y="-228" font-size="23"></text></g><g class="l ce" transform="translate(-28 -58) scale(2.33)"></g><text class="nb" y="42" font-size="24"></text><text class="de" y="64" font-size="15">de saison</text></svg>`}
+ if(angle===null){angle=-(mois-1)*30;r.innerHTML=`<svg viewBox="-206 -264 412 468" role="group"><g class="tr">${T.map((m,i)=>{const x=parts12[i];return`<g data-m="${m}"><path class="s"/><g class="n" style="--x:${x.t[0]}px;--y:${x.t[1]}px"><text y="6" font-size="18">${CLE[i]}</text></g>${m===MAI?`<circle cx="${x.o[0]}" cy="${x.o[1]}" r="4.500"/>`:''}</g>`}).join('')}</g><g class="fl"><path d="M-78-258H78A14 14 0 0 1 92-244V-228A14 14 0 0 1 78-214H15L0-194L-15-214H-78A14 14 0 0 1-92-228V-244A14 14 0 0 1-78-258z"/><text y="-228" font-size="23"></text></g><g class="l ce" transform="translate(-28 -58) scale(2.33)"></g><text class="nb" y="42" font-size="24"></text><text class="de" y="64" font-size="15">ce mois-ci</text></svg>`}
  else{let d=(-(mois-1)*30-angle)%360;if(d>180)d-=360;if(d<-180)d+=360;angle+=d}
  r.style.setProperty('--r',angle);A('g[data-m]',r).forEach(g=>{const m=+g.dataset.m,on=m===mois,[cl,fo]=TEINTES[sais(m)[0]],q=g.querySelector('path');g.classList.toggle('on',on);q.setAttribute('d',parts12[m-1][on?'g':'p']);q.style.fill=q.style.stroke=on?fo:cl;const c=g.querySelector('circle');if(c)c.style.fill=on?'#fff':fo});
  r.querySelector('.fl path').style.fill=TEINTES[sais(mois)[0]][1];r.querySelector('.fl text').textContent=maj1(MO[mois-1]);{const c=r.querySelector('.ce');c.innerHTML=PIC[saison];c.style.setProperty('--c',trait(saison))}r.querySelector('.nb').textContent=pl(n,'produit');
@@ -342,13 +344,13 @@ const choisis=m=>{m=(m+11)%12+1;if(m!==mois){mois=m;saisons()}};
 function saisons(){
  const q=sans($('qp').value.trim()),ok=p=>(!fam||p.f===fam)&&(!q||sans(p.n+' '+(p.x||'')).includes(q)),an=affi==='annee',s=sais(mois);
  const S=PRODUITS.filter(p=>p.m.includes(mois)),deb=p=>!p.m.includes(prec(mois)),fin=p=>!p.m.includes(suit(mois)),nom=l=>l.slice(0,6).map(p=>court(p).toLowerCase()).join(', ');
- const D=S.filter(p=>p.f!=='m'&&deb(p)),Z=S.filter(p=>p.f!=='m'&&fin(p));
+ const D=S.filter(p=>(fam||'lf').includes(p.f)&&deb(p)),Z=S.filter(p=>(fam||'lf').includes(p.f)&&fin(p));
  pose($('mp'),an?'_saisons':s[0]);$('mt').textContent=an?"Toute l'année":MO[mois-1][0].toUpperCase()+MO[mois-1].slice(1);
  $('ms').textContent=an?"Chaque barre montre les mois de saison. La colonne teintée correspond "+(mois===MAI?'à ce mois-ci.':'au mois choisi.'):[D.length&&'Arrivent : '+nom(D)+'.',Z.length&&'Dernier mois pour : '+nom(Z)+'.'].filter(Boolean).join(' ')||pl(S.length,'produit')+' de saison, sans arrivée ni départ.';
  A('#vue button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===affi));
  if(!an){pose($('mp'),'_saisons');$('mt').textContent='Saisons'}$('mi').innerHTML=(mois===MAI?'':`<b>●</b> ${MO[MAI-1]} : mois en cours<br>`)+[D.length&&'<b>Arrivent :</b> '+nom(D)+'.',Z.length&&'<b>Dernier mois :</b> '+nom(Z)+'.'].filter(Boolean).join('<br>');
  $('v-saisons').classList.toggle('annuel',an);tourne(S.filter(ok).length,s[0]);
- $('fam').innerHTML=[['','Tout','_saisons'],...Object.entries(FAM).map(([k,v])=>[k,...v])].map(([k,n,i])=>`<button class="chip" data-f="${k}" aria-pressed="${k===fam}">${pic(i)}${n==='Produits de la mer'?'Mer':n}</button>`).join('');
+ $('fam').innerHTML=[['','Tout','_saisons'],...Object.entries(FAM).map(([k,v])=>[k,...v])].map(([k,n,i])=>`<button class="chip" data-f="${k}" aria-pressed="${k===fam}">${pic(i)}${{m:'Mer',v:'Viande'}[k]||n}</button>`).join('');
  const G=Object.entries(FAM).map(([k,v])=>[v,(an?PRODUITS:q?PRODUITS:S).filter(p=>p.f===k&&ok(p)).sort((a,b)=>an?a.n.localeCompare(b.n,'fr'):(b.m.includes(mois)-a.m.includes(mois))||(a.m.length===12)-(b.m.length===12)||(fin(b)||deb(b))-(fin(a)||deb(a))||a.n.localeCompare(b.n,'fr'))]).filter(([,l])=>l.length);
  const id=p=>PRODUITS.indexOf(p),nf=p=>{const n=avec(p).length;return n?`<span class="nf">${pl(n,'fiche')}</span>`:''};
  const etat=p=>!p.m.includes(mois)?`<small>${esc(periodes(p)[0].toUpperCase()+periodes(p).slice(1))}</small>`:p.m.length===12?"<small>Toute l'année</small>":fin(p)?'<small class="fin">Dernier mois</small>':deb(p)?`<small class="nou">Arrive</small>`:`<small>${jusq(fini(p,mois))}</small>`;
@@ -366,8 +368,8 @@ const plie=v=>{const n=document.querySelector('aside nav');n.classList.toggle('p
 document.querySelector('aside nav').addEventListener('click',e=>{if(e.target.closest('a[href="#favoris"]'))plie(ici==='favoris'&&!document.querySelector('aside nav').classList.contains('plie'))});
 $('vue').onclick=e=>{const b=e.target.closest('button');if(b){affi=b.dataset.v;ls.set('saisons',affi);saisons()}};
 $('fam').onclick=e=>{const b=e.target.closest('button');if(b){fam=b.dataset.f;saisons()}};$('qp').oninput=saisons;
-function produit(p){const l=avec(p);peint($('dp'),RUB.livre);peint($('dp'),sais(p.m.includes(mois)?mois:p.m[0]).slice(1));$('dp').dataset.f='';pose($('pp'),p.n);$('pn').textContent=p.n;$('pt').textContent=(p.f==='m'?'Recommandé ':'De saison ')+periodes(p)+'.';
- $('pm').innerHTML=T.map(m=>`<span class="${p.m.includes(m)?'o':''}">${CLE[m-1]}</span>`).join('');$('ph').textContent=l.length?'Dans le livre':'Aucune fiche du livre n\'utilise encore ce produit.';
+function produit(p){const l=avec(p);peint($('dp'),RUB.livre);peint($('dp'),sais(p.m.includes(mois)?mois:p.m[0]).slice(1));$('dp').dataset.f='';pose($('pp'),p.n);$('pn').firstChild.textContent=p.n;$('pt').textContent=(p.f==='m'?'Recommandé ':p.m.length===12?'Disponible ':/^Dates de chasse/.test(p.t)?'Chasse ouverte ':'De saison ')+periodes(p)+'.'+(p.t?' '+p.t:'');
+ $('pm').innerHTML=T.map(m=>`<span class="${p.m.includes(m)?'o':''}">${CLE[m-1]}</span>`).join('');{const i=INFO[p.n];$('pl').textContent=i?i[0]:'';$('pi').innerHTML=i?[['Bien choisir',i[1]],['Conserver',i[2]],['En cuisine',i[3]],['Attention',i[4]]].filter(x=>x[1]).map(([t,x])=>`<div${t==='Attention'?' class=at':''}><b>${t}</b>${esc(x)}</div>`).join(''):'';$('dp').scrollTop=0}$('ph').textContent=l.length?'Dans le livre':'Aucune fiche du livre n\'utilise encore ce produit.';
  $('pf').innerHTML=l.map(f=>`<button class="b" data-id="${esc(f.id)}">${pic(style(f)[3])}${esc(f.titre)}</button>`).join('');$('dp').showModal()}
 $('prod').onclick=e=>{const b=e.target.closest('[data-p]');if(b)produit(PRODUITS[b.dataset.p])};
 $('px').onclick=()=>$('dp').close();$('pf').onclick=e=>{const b=e.target.closest('button');if(b){$('dp').close();vue=[];voir(b.dataset.id)}};
@@ -421,7 +423,7 @@ const ajuste=(t,k,u='g')=>k===1?t:t.replace(new RegExp(R3.source+'([\\p{L}]*)','
 /* Toutes les lignes d'une liste : une ligne restée en suspens reprend la suivante, et un intitulé sans quantité devient un titre quand des quantités le suivent. */
 const DENREE=/^(?:sel|poivre|huile|beurre|eau|sucre|farine|piment|muscade|quelques|un peu|fleur)(?!\p{L})/iu;
 function lignes(t){const o=[];for(const l of t.split('\n').map(l=>l.trim()).filter(Boolean))o.length&&PENDANT.test(o.at(-1))?o[o.length-1]+=' '+l:o.push(l);const R=o.map(ligne);
- return R.map((r,i)=>r.no&&R[i+1]?.v!=null&&/^\p{Lu}[^\d.]*$/u.test(r.no)&&r.no.length<60&&(!i||!DENREE.test(r.no))?{ti:r.no}:r)}
+ return R.map((r,i)=>r.no&&R[i+1]?.v!=null&&/^\p{Lu}[^\d.]*(?:\(environ [^)]*\))?$/u.test(r.no)&&r.no.length<60&&(!i||!DENREE.test(r.no))?{ti:r.no}:r)}
 const oeufs=(r,k)=>{const n=r.v*k;if(r.u||r.w||Math.abs(n-Math.round(n))<.05)return'';const g=/^jaunes?\b/i.test(r.nom)?20:/^blancs?\b/i.test(r.nom)?30:/^œufs?\b/i.test(r.nom)?50:0;return g?`<small>Environ ${Math.round(n*g)} g, à ${g} g pièce</small>`:''};
 /* Rendement annoncé dans le bandeau : « 20 tuiles », « Pour 8 personnes ». */
 function rendement(f){for(const s of String(f.infos||'').split('·')){if(/\d\s*(min|h|°|%|kcal|j)(?![\p{L}])/iu.test(s))continue;const m=s.match(/((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?)(?:\s*à\s*\d+)?\s+([\p{L}]+)/u);if(m)return[m[1],m[2]]}return['1','recette']}
@@ -439,7 +441,9 @@ function choix(){if(!$('dq').open)return;const q=sans($('qr').value.trim()).spli
 A('[data-choisir]').forEach(b=>b.onclick=()=>{$('qr').value='';$('dq').showModal();choix();$('dq').querySelector('.db').scrollTop=0;if(etroit.matches)$('dqx').focus()});$('dqx').onclick=()=>$('dq').close();
 $('qr').oninput=choix;
 function prend(o){S={mode:'n',k:1,...o};$('ing').hidden=true;$('q1').value=S.q1;$('q2').value=S.q1;S.q2=S.q1;$('corr').setAttribute('aria-expanded',false);choix();calc()}
-async function charge(f){ls.set('recettes',[f.id,...ls.get('recettes',[]).filter(i=>i!==f.id)].slice(0,8));const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});
+/* Un second encadré de quantités est ajouté sous la liste, sans être enregistré dedans. */
+async function complete(f){let R;try{R=await lisEtapes(f)}catch{return}if(!R?.plus)return;while($('out').contains(document.activeElement))await new Promise(r=>setTimeout(r,300));if(S.id===f.id&&!S.plus){S.plus=R.plus;calc()}}
+async function charge(f){ls.set('recettes',[f.id,...ls.get('recettes',[]).filter(i=>i!==f.id)].slice(0,8));const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});if(f.projet==='maurice'&&f.ingredients&&f.pdf)complete(f);
  if(!f.ingredients&&f.pdf){$('ri').textContent='Lecture des ingrédients…';try{const x=await lire(new File([await octets(f)],'x.pdf'));if(x.ingredients){f.infos||=x.infos;f.partage?f.ingredients=x.ingredients:maj(f,{ingredients:x.ingredients});if(S.id===f.id){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:x.ingredients,q1:n,un})}return}}catch{}if(S.id===f.id){calc();montre()}}}
 $('cl').onclick=e=>{const b=e.target.closest('button');if(b){$('dq').close();charge(F.find(f=>f.id===b.dataset.id));scrollTo(0,0)}};
 const montre=()=>{$('ing').hidden=false;$('corr').setAttribute('aria-expanded',true)};
@@ -456,11 +460,11 @@ function calc(sauf){const m=S.mode,k=S.k,ok=k>0&&isFinite(k),f=F.find(x=>x.id===
  const u=m==='n'?S.un:m==='r'?'diamètre, cm':'L × l, cm';$('l1').textContent=`Fiche (${u})`;$('l2').textContent=`Je veux (${u})`;
  $('aide').textContent=(m==='n'?'':'Calcul sur la surface, à hauteur égale'+(m==='c'?', par exemple 40 × 30. ':'. '))+'Vous pouvez aussi modifier une quantité ci-dessous\u00a0: toutes les autres suivent.';
  $('coef').textContent=ok?'Quantités × '+(Math.round(k*100)/100).toLocaleString('fr-FR'):'Deux valeurs à indiquer';
- A('[data-s]').forEach(b=>b.disabled=m==='c');RL=lignes(S.ing);const n=RL.filter(r=>r.v!=null).length;
+ A('[data-s]').forEach(b=>b.disabled=m==='c');RL=lignes([S.ing,S.plus].filter(Boolean).join('\n'));const n=RL.filter(r=>r.v!=null).length;
  $('ri').textContent=n?pl(n,'ingrédient')+(n>1?' lus':' lu'):'Aucun ingrédient lu. Collez ou corrigez la liste en bas.';
  if(!ok)return;const kk=k;
- if(sauf!=null){A('#out .li[data-i]').forEach(d=>{const r=RL[d.dataset.i];if(+d.dataset.i!==sauf)rempli(d,r,kk);else d.querySelector('small')?.remove()});return}
- $('out').innerHTML=(n?'<div class="li te1"><span>Ingrédient</span><span>Fiche</span><span>Quantité adaptée</span></div>':'')+RL.map((r,i)=>r.ti?`<div class="li ti">${esc(r.ti)}</div>`:r.no?`<div class="li no">${esc(r.no)}</div>`:`<div class="li" data-i="${i}"><span class="nm"></span><span>${ecr(r.v,r.u,1)}${r.w?' à '+ecr(r.w,r.u,1):''} ${esc(r.u)}</span><label class="ne${r.w?' wi':''}"><input id="r${i}" inputmode="decimal" aria-label="${esc(r.nom)}, quantité adaptée"${r.w?' readonly':''}><span></span></label></div>`).join('');
+ if(sauf!=null){A('#out [data-ti]').forEach(d=>d.textContent=ajuste(RL[d.dataset.ti].ti,kk));A('#out .li[data-i]').forEach(d=>{const r=RL[d.dataset.i];if(+d.dataset.i!==sauf)rempli(d,r,kk);else d.querySelector('small')?.remove()});return}
+ $('out').innerHTML=(n?'<div class="li te1"><span>Ingrédient</span><span>Fiche</span><span>Quantité adaptée</span></div>':'')+RL.map((r,i)=>r.ti?`<div class="li ti" data-ti="${i}">${esc(ajuste(r.ti,kk))}</div>`:r.no?`<div class="li no">${esc(r.no)}</div>`:`<div class="li" data-i="${i}"><span class="nm"></span><span>${ecr(r.v,r.u,1)}${r.w?' à '+ecr(r.w,r.u,1):''} ${esc(r.u)}</span><label class="ne${r.w?' wi':''}"><input id="r${i}" inputmode="decimal" aria-label="${esc(r.nom)}, quantité adaptée"${r.w?' readonly':''}><span></span></label></div>`).join('');
  A('#out .li[data-i]').forEach(d=>rempli(d,RL[d.dataset.i],kk))}
 function rempli(d,r,k){d.querySelector('.nm').innerHTML=esc(ajuste(r.nom,k,r.u))+oeufs(r,k);d.querySelector('input').value=ecr(r.v*k,r.u,k)+(r.w?' à '+ecr(r.w*k,r.u,k):'');d.querySelector('.ne span').textContent=accord(r.u,r.v*k)}
 const facteur=(k,sauf)=>{S.k=k;const a=nbr(S.q1),fmt=x=>(Math.round(x*100)/100).toLocaleString('fr-FR');S.q2=S.mode==='n'?fmt(a*k):S.mode==='r'?fmt(a*Math.sqrt(k)):k===1?S.q1:'';calc(sauf)};
@@ -469,7 +473,7 @@ for(const i of['q1','q2'])$(i).oninput=()=>{S[i]=$(i).value;S.k=surf(S.q2,S.mode
 $('mode').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.m===S.mode)return;const f=F.find(x=>x.id===S.id);S.mode=b.dataset.m;S.q1=S.mode==='n'?(f?rendement(f)[0]:'4'):S.mode==='r'?'24':'40 × 30';S.q2=S.q1;S.k=1;calc()};
 $('ra').onclick=e=>{const b=e.target.closest('[data-k]');if(b)facteur(+b.dataset.k)};
 A('[data-s]').forEach(b=>b.onclick=()=>{S.q2=Math.max(1,(nbr(S.q2)||0)+ +b.dataset.s).toLocaleString('fr-FR');S.k=surf(S.q2,S.mode)/surf(S.q1,S.mode);calc()});
-$('cop').onclick=()=>navigator.clipboard.writeText(S.nom+'\n'+RL.map(r=>r.ti||r.no||[ecr(r.v*S.k,r.u,S.k)+(r.w?' à '+ecr(r.w*S.k,r.u,S.k):''),accord(r.u,r.v*S.k),ajuste(r.nom,S.k,r.u)].filter(Boolean).join(' ')).join('\n')).then(()=>toast('Quantités copiées'),()=>toast('Copie refusée par le navigateur'));
+$('cop').onclick=()=>navigator.clipboard.writeText(S.nom+'\n'+RL.map(r=>r.ti?ajuste(r.ti,S.k):r.no||[ecr(r.v*S.k,r.u,S.k)+(r.w?' à '+ecr(r.w*S.k,r.u,S.k):''),accord(r.u,r.v*S.k),ajuste(r.nom,S.k,r.u)].filter(Boolean).join(' ')).join('\n')).then(()=>toast('Quantités copiées'),()=>toast('Copie refusée par le navigateur'));
 
 /* ---- minuteurs ---- */
 const alerte=t=>window.SAPERE==='win'&&new Notification('Sapere',{body:t});
@@ -537,10 +541,10 @@ async function cuisine(f,n=-1){let R;try{R=await lisEtapes(f)}catch(e){return to
  if($('dc').open)return;const c=style(f);CU={id:f.id,pdf:f.pdf,R,n:Math.min(n,R.length-1),ing:[f.ingredients,R.plus].filter(Boolean).join('\n'),...dosage(f)};{const a=suivi()[f.id];CU.c=new Set(a?.pdf===f.pdf&&Array.isArray(a.c)?a.c:[])}CU.mep=miseEnPlace();if(CU.n<0&&!CU.mep.length)CU.n=0;
  peint($('dc'),c);$('dc').style.setProperty('--h',CHAUD[c[0]]||c[0]);const cat=f.categorie||'Recette';$('k-p').textContent=/boulang|patiss|petit|cuisine/.test(sans(cat))?cat:'Cuisine – '+cat;$('k-t').textContent=f.titre;
  const q='Quantités × '+(Math.round(CU.k*100)/100).toLocaleString('fr-FR');$('k-l').textContent=CU.k===1?CU.l?'Pour '+CU.l:'Quantités de la fiche':CU.l?(/^(Moule|Cadre)/.test(CU.l)?'':'Pour ')+CU.l+', q'+q.slice(1):q;CU.lib=CU.l||(CU.k===1?'':'× '+(Math.round(CU.k*100)/100).toLocaleString('fr-FR'));
- $('k-il').innerHTML=lignes(CU.ing).map(r=>r.ti?`<div class="kl ti">${esc(r.ti)}</div>`:r.no?`<div class="kl no">${esc(r.no)}</div>`:`<div class="kl"><b>${ecr(r.v*CU.k,r.u,CU.k)}${r.w?' à '+ecr(r.w*CU.k,r.u,CU.k):''} ${esc(accord(r.u,r.v*CU.k))}</b><span>${esc(ajuste(r.nom,CU.k,r.u))}${oeufs(r,CU.k)}</span></div>`).join('')||'<div class="kl no">La liste des ingrédients n\'a pas été lue sur cette fiche.</div>';
+ $('k-il').innerHTML=lignes(CU.ing).map(r=>r.ti?`<div class="kl ti">${esc(ajuste(r.ti,CU.k))}</div>`:r.no?`<div class="kl no">${esc(r.no)}</div>`:`<div class="kl"><b>${ecr(r.v*CU.k,r.u,CU.k)}${r.w?' à '+ecr(r.w*CU.k,r.u,CU.k):''} ${esc(accord(r.u,r.v*CU.k))}</b><span>${esc(ajuste(r.nom,CU.k,r.u))}${oeufs(r,CU.k)}</span></div>`).join('')||'<div class="kl no">La liste des ingrédients n\'a pas été lue sur cette fiche.</div>';
  $('dc').classList.remove('ing');$('dc').append($('toast'));$('dc').showModal();devant();history.pushState({cuisine:1,fiche:jeton||undefined},'');etape();veille(true)}
 /* E2. Mise en place : ce qui se pèse, puis le matériel. Une remarque (« Proportion : … ») ne se coche pas. */
-function miseEnPlace(){const o=[];let ti='Ingrédients';for(const r of lignes(CU.ing)){if(r.ti){ti=r.ti;continue}if(r.no&&(/[\d:]|\.$/.test(r.no)||r.no.length>70))continue;o.push({g:ti,m:0,t:r.no?esc(r.no):esc(ajuste(r.nom,CU.k,r.u))+oeufs(r,CU.k),q:r.no?'':`${ecr(r.v*CU.k,r.u,CU.k)}${r.w?' à '+ecr(r.w*CU.k,r.u,CU.k):''} ${accord(r.u,r.v*CU.k)}`.trim()})}
+function miseEnPlace(){const o=[];let ti='Ingrédients';for(const r of lignes(CU.ing)){if(r.ti){ti=ajuste(r.ti,CU.k);continue}if(r.no&&(/[\d:]|\.$/.test(r.no)||r.no.length>70))continue;o.push({g:ti,m:0,t:r.no?esc(r.no):esc(ajuste(r.nom,CU.k,r.u))+oeufs(r,CU.k),q:r.no?'':`${ecr(r.v*CU.k,r.u,CU.k)}${r.w?' à '+ecr(r.w*CU.k,r.u,CU.k):''} ${accord(r.u,r.v*CU.k)}`.trim()})}
  for(const m of CU.R.mat||[])o.push({g:'Matériel',m:1,t:esc(m),q:''});return o.map((x,i)=>({...x,i}))}
 const memoC=()=>{const o=suivi();o[CU.id]={n:CU.n,k:CU.k,l:CU.l,pdf:CU.pdf,t:Date.now(),c:[...CU.c]};ls.set('cuisine',o)};
 function compteC(){const M=CU.mep,n=M.filter(x=>CU.c.has(x.i)).length,mt=M.filter(x=>x.m),r=mt.filter(x=>!CU.c.has(x.i)).length;$('k-n').innerHTML=`<b>Mise en place</b> ${n} sur ${M.length} prêt${n>1?'s':''}`;$('k-av').lastChild.textContent=n===M.length?'Tout décocher':'Tout cocher';$('k-b').childNodes[1].textContent=mt.length?'Matériel':'Ingrédients';$('k-b').lastChild.textContent=mt.length?r?r+' à sortir':'Tout est sorti':''}
