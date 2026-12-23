@@ -493,6 +493,29 @@ async function relier(dit){const L=await script(CDN+'pdf-lib/1.17.1/pdf-lib.min.
  return out.save()}
 $('exp').onclick=async()=>{$('exp').disabled=true;const dit=t=>$('expe').textContent=t;try{const o=await relier(dit);dit('');await dl.save({filename:'Sapere.pdf',data:new Blob([o],{type:'application/pdf'})})}catch(e){dit('Le livre n\'a pas été exporté : '+(e.message||'enregistrement annulé'))}$('exp').disabled=false};
 
+/* ---- sauvegarde ---- */
+const jourH=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}),jourS=t=>new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+let CO=null,alerteC=false;function carteC(o){CO=o;const mt=(i,x)=>$(i).hidden=!x,w=o.web;mt('cof',true);$('cofp').textContent=w?'Un seul fichier avec vos notes, vos favoris et vos propres fiches.':'Un seul fichier avec vos fiches, vos notes, vos favoris et vos collections.';
+ $('cofd').textContent=o.derniere?'Dernière sauvegarde : '+jourH(o.derniere)+'.':'Aucune sauvegarde pour l\'instant.';mt('cofa',!w);mt('cofr',o.avant);if(o.avant)$('cofr').title='Mis de côté le '+jourH(o.avant);
+ $('cofs').textContent=!o.dossier?'Choisissez un dossier une seule fois, de préférence dans votre cloud ou sur une clé USB. Sapere s\'occupe du reste.':`Dans ${o.dossier}. `+(o.erreur?'':'Prochaine copie : '+(o.suite<=Date.now()?'dans quelques minutes':jourS(o.suite))+'. ')+(o.meme?'Ce dossier semble être sur le même disque que votre livre : s\'il tombe en panne, vous perdez les deux. Un dossier de votre cloud ou une clé USB protège mieux.':'');
+ mt('cofe',o.erreur);$('cofe').textContent=o.erreur?'La copie n\'a pas pu se faire. '+o.erreur:'';mt('cofm',o.dossier);mt('cofx',o.dossier);$('cofc').textContent=o.dossier?'Changer de dossier':'Choisir un dossier';$('cofc').classList.toggle('p',!o.dossier);
+ $('cofk').textContent=w?'Gardez ce fichier ailleurs que sur ce téléphone.':'Vos clés ne sont jamais dans le fichier.'+(o.auteur?' Pour changer de PC, copiez aussi Documents\\Sapere\\signature.json, et gardez-le pour vous.':'');
+ if(o.erreur&&!alerteC){alerteC=true;toast('La copie automatique du livre n\'a pas pu se faire. Voir en bas du Livre.')}if(!o.erreur)alerteC=false}
+const etatC=()=>window.SAPERE_COFFRE?.().then(carteC,()=>{});
+const manqueC=n=>n?` ${pl(n,'fichier')} introuvable${n>1?'s':''} sur ce PC, le reste est complet.`:'';
+/* Fenêtre de confirmation : titre, contenu, bouton, puis l'action. */
+let suiteC=null;function confirmeC(t,h,b,f){$('dzt').textContent=t;$('dzc').innerHTML=h;$('dzo').textContent=b;$('dzo').disabled=false;suiteC=f;$('dz2').showModal()}
+$('dzx').onclick=()=>$('dz2').close();$('dzo').onclick=async()=>{$('dzo').disabled=true;try{await suiteC()}finally{$('dz2').close()}};
+const avertit=()=>'<p>Le livre actuel est mis de côté avant : « Revenir au livre d\'avant » le remettra.</p>'+(PA?.role==='auteur'?'<p style="margin-top:8px"><b>Le livre partagé en ligne changera aussi.</b></p>':'');
+async function remetC(a,dit){org=false;await noter();await encours;await suite;try{carteC(await window.SAPERE_COFFRE(a));location.hash='livre';toast(dit)}catch(e){toast(e.message);etatC()}}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-cof]');if(!b)return;const a=b.dataset.cof;
+ if(a==='revenir')return confirmeC('Revenir au livre d\'avant ?',`<p>Il a été mis de côté le ${jourH(CO.avant)}. Ce qui a changé depuis sera remplacé.</p>`+avertit(),'Revenir à ce livre',()=>remetC('revenir','Le livre d\'avant est revenu'));
+ if(a==='sauver'||a==='maintenant'||a==='dossier'){await noter();await encours;await suite}
+ const t=b.textContent;b.disabled=true;if(a!=='arreter'&&a!=='ouvrir')b.textContent='Copie en cours…';let o;try{o=await window.SAPERE_COFFRE(a)}catch(x){toast(x.message)}b.disabled=false;b.textContent=t;if(!o||o.annule)return CO&&carteC(CO);
+ if(a==='ouvrir'){const n=F.filter(f=>!f.partage).length;return confirmeC('Restaurer cette sauvegarde ?',`<p><b>${esc(o.fichier)}</b><br>Faite le ${jourH(o.date)}</p><ul><li>${pl(o.fiches,'fiche')}${CO?.web||PA?.role==='lecteur'?'':`, contre ${n} dans le livre actuel`}</li><li>${pl(o.notes,'note')}</li><li>${pl(o.favoris,'favori')}</li></ul>`+avertit(),'Restaurer',()=>remetC('restaurer','Livre restauré'))}
+ carteC(o);if(a==='sauver')toast('Livre sauvegardé : '+o.fait+'.'+manqueC(o.manque));else if(a==='arreter')toast('Copie automatique arrêtée. Les copies déjà faites restent en place.');else if(!o.erreur)toast('Copie faite et vérifiée.'+manqueC(o.manque))});
+etatC();if(window.SAPERE==='win'){setTimeout(etatC,25e3);setInterval(etatC,3e5)}
+
 /* ---- partage ---- */
 const heure=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
 let sonde;function partage(o){if(o){const av=PA?.role;PA=o;if(av!==o.role)livre()}const p=PA||{},r=p.role,w=!!p.web,mt=(i,v)=>$(i).hidden=!v;

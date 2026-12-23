@@ -5,7 +5,7 @@ window.SAPERE_LIB='lib/';window.SAPERE='web';
  const tous=async n=>{const o={};await tx(n,s=>{const c=s.openCursor();c.onsuccess=()=>{const x=c.result;if(x){o[x.key]=x.value;x.continue()}}},'readonly');return o};
  let L={},suivre=[];const adr={};window.SAPERE_BLOB=id=>adr[id]||'fiches/'+encodeURIComponent(id);
  const garde=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
- async function diffuse(){let mes={},perso={};try{const b=await tous('blobs');for(const k in b)adr[k]??=URL.createObjectURL(b[k]);mes=await tous('fiches');perso=await tous('perso')}catch{}
+ async function diffuse(){let mes={},perso={};try{const b=await tous('blobs');for(const k in b)if(k!=='avant')adr[k]??=URL.createObjectURL(b[k]);mes=await tous('fiches');perso=await tous('perso')}catch{}
   const t={};for(const k in L)t[k]={...L[k],...perso[k]};Object.assign(t,mes);suivre.forEach(f=>f({docs:Object.entries(t).map(([id,x])=>({id,data:()=>x}))}))}
  const infos={role:'lecteur',web:1};
  async function sync(){const r=await fetch('livre.json',{cache:'no-cache'});if(!r.ok)throw Error('Le livre ne répond pas pour le moment.');const j=await r.json(),o={};for(const[k,f]of Object.entries(j.fiches||{}))if(NOM(f.pdf))o[k]={...f,partage:1};
@@ -17,6 +17,18 @@ window.SAPERE_LIB='lib/';window.SAPERE='web';
   delete:()=>tx('fiches',s=>s.delete(id)).then(diffuse)}}};
  const assets={upload:async b=>{navigator.storage?.persist?.();const id=crypto.randomUUID()+(b.type==='application/pdf'?'.pdf':'.jpg');await tx('blobs',s=>s.put(b,id));adr[id]=URL.createObjectURL(b);return{id}},delete:id=>tx('blobs',s=>s.delete(id))};
  const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e5)}};
+ /* Sauvegarde sur téléphone : favoris, notes et fiches personnelles. Le livre mis de côté reste dans ce navigateur, sous la clé avant. */
+ let ouvert=null;const lisB=async n=>{const b=(await tx('blobs',s=>s.get(n),'readonly'));return b?new Uint8Array(await b.arrayBuffer()):null};
+ const emballe=async()=>COFFRE.fait({fiches:await tous('fiches'),perso:await tous('perso'),recu:true,version:'site'},lisB),avant=()=>tx('blobs',s=>s.get('avant'),'readonly');
+ async function remets(s){const r=await emballe();await tx('blobs',x=>x.put(new Blob([r.octets],{type:'application/zip'}),'avant'));localStorage.setItem('avant',Date.now());for(const[n,b]of s.blobs)await tx('blobs',x=>x.put(new Blob([b],{type:n.endsWith('.pdf')?'application/pdf':'image/jpeg'}),n));
+  const{mes,perso}=COFFRE.separe(s,L),d=await ouvre;await new Promise((ok,ko)=>{const t=d.transaction(['fiches','perso'],'readwrite');for(const[n,o]of[['fiches',mes],['perso',perso]]){const x=t.objectStore(n);x.clear();for(const k in o)x.put(o[k],k)}t.oncomplete=ok;t.onabort=t.onerror=()=>ko(Error('Restauration impossible, mémoire du téléphone pleine ? Rien n\'a été changé.'))});await diffuse()}
+ const etatC=()=>({derniere:garde('sauvegarde',0),avant:garde('avant',0),web:1});
+ window.SAPERE_COFFRE=async a=>{
+  if(a==='sauver'){const r=await emballe();COFFRE.lis(r.octets);await downloads.save({filename:COFFRE.nomDe(),data:new Blob([r.octets],{type:'application/zip'})});localStorage.setItem('sauvegarde',Date.now());return{...etatC(),fait:COFFRE.nomDe(),manque:r.manque.length}}
+  if(a==='ouvrir'){const f=await new Promise(ok=>{const i=document.createElement('input');i.type='file';i.accept='.zip,application/zip';i.onchange=()=>ok(i.files[0]);i.oncancel=()=>ok(null);document.body.append(i);i.hidden=true;i.click();setTimeout(()=>i.remove(),6e5)});if(!f)return{annule:1};ouvert=null;ouvert=COFFRE.lis(new Uint8Array(await f.arrayBuffer()));return{...COFFRE.resume(ouvert),fichier:f.name}}
+  if(a==='restaurer'){if(!ouvert)throw Error('Choisissez d\'abord une sauvegarde.');const s=ouvert;await remets(s);ouvert=null}
+  if(a==='revenir'){const b=await avant();if(!b)throw Error('Aucun livre n\'est mis de côté.');await remets(COFFRE.lis(new Uint8Array(await b.arrayBuffer())))}
+  return etatC()};
  window.SAPERE_PARTAGE=async a=>a==='sync'?sync():infos;
  window.claude={use:async n=>({db,assets,downloads})[n]??null};
  navigator.serviceWorker?.register('sw.js').catch(()=>{});
