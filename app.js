@@ -86,8 +86,9 @@ const noter=()=>{const v=$('vn').value;if(cur&&v!==(cur.note||''))return maj(cur
 /* La note s'enregistre pendant la frappe, quand l'appli passe à l'arrière-plan, et avant la fermeture (SAPERE_FIN, appelé par main.js). */
 let frappe,encours;$('vn').oninput=()=>{clearTimeout(frappe);frappe=setTimeout(noter,600)};addEventListener('visibilitychange',()=>{if(document.hidden)noter()});
 window.SAPERE_FIN=async()=>{document.activeElement?.blur?.();noter();await encours};
-async function voir(id){const f=F.find(x=>x.id===id);if(!f)return;noter();cur=f;$('dv').scrollTop=0;{const i=vue.indexOf(id);$('vp').disabled=i<1;$('vs').disabled=i<0||i>=vue.length-1}$('vt').textContent=f.titre;peint($('dv'),style(f));pose($('vi'),style(f)[3]);$('vn').value=f.note||'';$('vf').textContent=f.fav?'Retirer des favoris':'Mettre en favori';$('va').hidden=f.projet!=='maurice';$('vd').hidden=!dl;$('ve').hidden=!!f.partage;$('vq').hidden=PA?.role!=='auteur';$('vq').textContent=f.prive?'Partager cette fiche':'Ne pas partager';$('pages').textContent='Chargement de la fiche…';if(!$('dv').open)$('dv').showModal();
- try{const d=await ouvrir(await octets(f)),cs=[];for(let i=1;i<=d.numPages;i++)cs.push(await dessine(await d.getPage(i),Math.min(1800,Math.max(1200,900*devicePixelRatio))));if(cur?.id===id){$('pages').replaceChildren(...cs);cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label',f.titre+', page '+(i+1))})}}
+async function voir(id){const f=F.find(x=>x.id===id);if(!f)return;noter();cur=f;$('dv').scrollTop=0;{const i=vue.indexOf(id);$('vp').disabled=i<1;$('vs').disabled=i<0||i>=vue.length-1}$('vt').textContent=f.titre;peint($('dv'),style(f));pose($('vi'),style(f)[3]);$('vn').value=f.note||'';$('vf').textContent=f.fav?'Retirer des favoris':'Mettre en favori';$('va').hidden=f.projet!=='maurice';$('vd').hidden=!dl;$('ve').hidden=!!f.partage;$('vq').hidden=PA?.role!=='auteur';$('vq').textContent=f.prive?'Partager cette fiche':'Ne pas partager';$('pages').textContent='Chargement de la fiche…';boutons(f);if(!$('dv').open)$('dv').showModal();
+ try{const d=await ouvrir(await octets(f)),cs=[];for(let i=1;i<=d.numPages;i++)cs.push(await dessine(await d.getPage(i),Math.min(1800,Math.max(1200,900*devicePixelRatio))));if(cur?.id===id){$('pages').replaceChildren(...cs);cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label',f.titre+', page '+(i+1))})}
+  if(f.projet==='maurice'){const R=await lisEtapes(f,d).catch(()=>null);if(cur?.id===id)boutons(f,R)}}
  catch(e){if(cur?.id===id)$('pages').textContent='La fiche ne s\'affiche pas : '+e.message}}
 const maj=(f,o)=>encours=(async()=>{Object.assign(f,o);livre();sommaire();try{await db.doc('fiches/'+f.id).update(o)}catch(e){toast('Modification non enregistrée : '+e.message)}})();
 $('vx').onclick=()=>$('dv').close();
@@ -118,6 +119,8 @@ async function lire(file){
  c=[...F.map(f=>f.categorie),...CATS].find(x=>x&&lettres(x)===lettres(c))||(c&&c[0].toUpperCase()+c.slice(1));
  let ingredients='';const a=L.findIndex(l=>/^ingrédients/i.test(l.s));
  if(projet!=='marius'&&a>=0){const o=[];for(const l of L.slice(a+1)){if(l.h>=L[a].h-.3)break;/^\d|^[½¼]/.test(l.s)||!o.length?o.push(l.s):/^[A-ZÉÈÀŒ]/.test(l.s)?o.push(l.s):o[o.length-1]+=' '+l.s}ingredients=o.join('\n')}
+ // Fiche sans encadré « Ingrédients » (« Poisson et purée », « Sauce vierge »…) : ce sont les encadrés placés avant « Matériel ».
+ const mt=L.findIndex(l=>/^matériel/i.test(l.s));if(!ingredients&&projet==='maurice'&&mt>0){const T=L[mt].h-.3,o=[],i0=L.findIndex((l,i)=>i<mt&&l.y>ty2+30&&l.h>=T);if(i0>=0)for(let i=i0;i<mt;i++){const s=L[i].s,ti=L[i].h>=T;if(ti||/^\p{Lu}[^\d]*$/u.test(s)&&/^\d/.test(L[i+1]?.s||'')&&(i===i0+1||L[i-1].h<T))o.push(s+' :');else if(/^[\d½¼\p{Lu}]/u.test(s)||!o.length)o.push(s);else o[o.length-1]+=' '+s}if(o.some(l=>/^\d/.test(l)))ingredients=o.join('\n')}
  const cv=await dessine(p1,420),vig=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));
  return{fichier:file.name,blob:new Blob([buf],{type:'application/pdf'}),vig,projet,categorie:c,titre,infos,texte,ingredients,pages:d.numPages}}
 /* Dossier proposé : celui qui est ouvert, sinon un dossier existant du même nom que la catégorie. */
@@ -278,7 +281,7 @@ $('ing').oninput=()=>{S.ing=$('ing').value;if(S.ex){S.ex=0;S.nom='Liste collée'
 $('ing').onchange=()=>{const f=F.find(x=>x.id===S.id);if(f&&f.ingredients!==S.ing){if(f.partage){f.ingredients=S.ing;return}maj(f,{ingredients:S.ing});toast('Liste corrigée dans le livre')}};
 let RL=[];
 function calc(sauf){const m=S.mode,k=S.k,ok=k>0&&isFinite(k),f=F.find(x=>x.id===S.id)||{projet:S.projet||'maurice',categorie:S.categorie||''},c=style(f);
- ls.set('quantites',S);peint($('res'),c);pose($('rp'),c[3]);$('rn').textContent=S.nom+(S.ex?' (exemple)':'');if($('ing').value!==S.ing)$('ing').value=S.ing;
+ ls.set('quantites',S);peint($('res'),c);pose($('rp'),c[3]);$('rn').textContent=S.nom+(S.ex?' (exemple)':'');$('cuq').hidden=!S.id||f.projet!=='maurice'||!f.id;if($('ing').value!==S.ing)$('ing').value=S.ing;
  for(const i of['q1','q2'])if($(i)!==document.activeElement)$(i).value=S[i];
  A('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));A('#ra [data-k]').forEach(b=>b.setAttribute('aria-pressed',Math.abs(b.dataset.k-k)<.001));
  const u=m==='n'?S.un:m==='r'?'diamètre, cm':'L × l, cm';$('l1').textContent=`Fiche (${u})`;$('l2').textContent=`Je veux (${u})`;
@@ -307,11 +310,12 @@ const reste=t=>t.pause??(t.fin-Date.now())/1e3;
 function bip(){if(!ac)return;for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3)}}
 const son=()=>{try{ac??=new AudioContext();ac.resume()}catch{}};
 const nomme=m=>'Minuteur '+(m<60||m%60&&m<90?m+' min':(m/60|0)+' h'+(m%60?' '+m%60:''));
-function lance(n,m){if(!(m>0)||m>1440)return toast('Indiquez une durée entre 1 minute et 24 heures');son();M.push({id:Date.now()+Math.random(),n:n||nomme(m),fin:Date.now()+m*6e4,d:m*60});sauve();minut();$('tm').lastChild.scrollIntoView({block:'nearest',behavior:'smooth'})}
+function lance(n,m,r){if(!(m>0)||m>1440)return toast('Indiquez une durée entre 1 minute et 24 heures');son();M.push({id:Date.now()+Math.random(),n:n||nomme(m),fin:Date.now()+m*6e4,d:m*60,...(r?{r}:{})});sauve();minut();$('tm').lastChild.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function minut(){$('tm').innerHTML=M.map(t=>`<div class="tm" data-id="${t.id}"><input value="${esc(t.n)}" aria-label="Nom du minuteur" maxlength="60"><div class="an"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90"/><circle cx="100" cy="100" r="90" pathLength="100"/></svg><div><output></output><span data-h></span></div></div><div class="bs"><button class="b" data-a="p">${t.pause!=null?'Reprendre':'Pause'}</button><button class="b" data-a="u">+ 1 min</button><button class="b" data-a="x">Arrêter</button></div></div>`).join('');tic()}
 function tic(){for(const c of $('tm').children){const t=M.find(x=>x.id==c.dataset.id);if(!t)continue;const r=reste(t),o=c.querySelector('output'),h=r>0?hms(r):'Terminé';t.d??=Math.max(r,60);o.textContent=h;o.className=h.length>5?'lg':'';c.classList.toggle('fin',r<=0);const a=r>0?Math.min(100,r/t.d*100):100;c.querySelectorAll('circle')[1].style.strokeDasharray=a+' 100';c.querySelector('[data-h]').textContent=t.pause!=null?'En pause':(r>0?'Fin à ':'à ')+new Date(t.fin).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
  {const p=[...M].sort((a,b)=>reste(a)-reste(b)).find(t=>t.pause==null);$('mini').hidden=$('mini2').hidden=!p;if(p){$('mini2').children[1].textContent=reste(p)>0?hms(reste(p)):'Terminé';$('mini').children[1].textContent=p.n;$('mini').children[2].textContent=reste(p)>0?hms(reste(p)):'Terminé'}}
- for(const t of M)if(reste(t)<=0&&!t.ok){t.ok=1;sauve();bip();alerte(t.n+' : terminé');toast(t.n+' : terminé')}}
+ for(const t of M)if(reste(t)<=0&&!t.ok){t.ok=1;sauve();bip();alerte(t.n+' : terminé');toast(t.n+' : terminé')}
+ cuisineTic()}
 setInterval(tic,500);
 $('tf').onsubmit=e=>{e.preventDefault();lance('',Math.round(nbr($('tv').value)))};
 A('[data-u]').forEach(b=>b.onclick=()=>{const v=Math.round(nbr($('tv').value))||0,s=+b.dataset.u,p=v+(s<0?-1:0)<10?1:v+(s<0?-1:0)<60?5:15;$('tv').value=Math.min(1440,Math.max(1,s>0?(Math.floor(v/p)+1)*p:(Math.ceil(v/p)-1)*p))+' min'});$('tv').onfocus=()=>$('tv').select();$('tv').onchange=()=>{const v=Math.round(nbr($('tv').value));if(v>0)$('tv').value=v+' min'};
@@ -321,6 +325,81 @@ $('tm').onclick=e=>{const a=e.target.dataset.a;if(!a)return;son();const t=M.find
  if(a==='x')M=M.filter(x=>x!==t);if(a==='u'){t.d=(reste(t)>0?t.d:0)+60;if(t.pause!=null)t.pause+=60;else t.fin=Math.max(t.fin,Date.now())+6e4;t.ok=0}
  if(a==='p'&&(t.pause!=null||reste(t)>0)){if(t.pause!=null){t.fin=Date.now()+t.pause*1e3;delete t.pause}else t.pause=reste(t)}sauve();minut()};
 $('te').innerHTML=TEMPS.map(([t,d])=>{const m=t.match(/^(\S+ °C) (.*)/);return`<div class="te card"><div><b>${m[1]}</b><div class="sm mut">${m[2]}</div></div><div>${d}</div></div>`}).join('');
+
+/* ---- mode cuisine ---- */
+/* Les étapes viennent du tableau « Étape, À faire, Durée, Temp. » de la fiche. Le PDF donne le texte dans l'ordre : numéro, consigne, durée, température.
+   La lecture est refusée si un numéro manque ou se répète : la fiche s'affiche alors comme avant. */
+async function etapes(d){const R=[];let xs=[],hh=0,fin=false,ph=null,e=null,by=null;
+ for(let p=1;p<=d.numPages&&!fin;p++){const g=await d.getPage(p),H=g.view[3],cx=(await dessine(g,g.view[2])).getContext('2d'),tc=await g.getTextContent();
+  const gras=n=>{try{return/bold|black/i.test(g.commonObjs.get(n).name)}catch{return false}};let yl=null;
+  for(const t of tc.items){const s=t.str;if(!s)continue;const x=t.transform[4],y=H-t.transform[5],h=Math.hypot(t.transform[2],t.transform[3]),c=s.normalize('NFC').replace(/\s/g,'').toUpperCase();
+   const col=['ÀFAIRE','DURÉE'].indexOf(c);if(col>=0||/^(ÉTAPE|TEMP(\.|ÉRATURE)?)$/.test(c)){if(col>=0)xs[col]=x-4;else if(c[0]==='T'&&xs[1]){xs[2]=x-4;hh=h}continue}
+   if(!hh)continue;if(s.trim()&&h>hh*1.25){fin=true;break}
+   if(by!==null&&Math.abs(y-by)<3){ph.t+=s;continue}
+   if(x<xs[0]){if(!s.trim())continue;if(/^\s*\d{1,2}\s*$/.test(s)){e={n:+s,ph,s:[],du:'',te:''};by=yl=null;R.push(e)}else{const q=cx.getImageData(Math.min(g.view[2]-40,xs[2]+48),Math.round(y-2),1,1).data;ph={t:s,c:q[0]+q[1]+q[2]<600?`rgb(${q[0]},${q[1]},${q[2]})`:'#3f5f7a'};by=y;e=null}continue}
+   if(!e)continue;if(x>=xs[1]){const c=x>=xs[2]?'te':'du';if(e[c]&&Math.abs(y-e.y)>3)e[c]+=' ';e[c]+=s;e.y=y}else{const a=e.s.at(-1);if(a&&yl!==null&&Math.abs(y-yl)>3&&!/[\s'’-]$/.test(a[0]))a[0]+=' ';e.s.push([s,gras(t.fontName)]);yl=y}}}
+ const net=s=>propre(s).replace(/^[—–-]$/,'');for(const r of R){r.du=net(r.du);r.te=net(r.te);r.brut=propre(r.s.map(a=>a[0]).join(''));r.p=r.ph&&{t:propre(r.ph.t),c:r.ph.c}}
+ return R.length>1&&R.every((r,i)=>r.brut.length>3&&(i?r.n===R[i-1].n+1||r.n===1&&r.ph!==R[i-1].ph:r.n===1))?R:null}
+const ET={},lisEtapes=(f,d)=>ET[f.pdf]??=(async()=>etapes(d||await ouvrir(await octets(f))))().catch(e=>{delete ET[f.pdf];throw e});
+/* Quantités d'une consigne. « deux pâtons de 500 g » est le poids d'une pièce : il reste, et l'écran rappelle de multiplier le nombre de pièces.
+   L'eau de la buée dépend du four, pas de la pâte, sauf si la fiche la compte dans ses ingrédients. */
+const RQ=new RegExp('('+NB+')(?:(\\s*(?:à|-|–|ou)\\s*)('+NB+'))?(\\s*(?:kg|g|ml|cl|dl|l|œufs?|jaunes?|blancs?)(?![\\p{L}\\d]))','giu'),PIECE=/(?:^|\s)(?:pâton|boule|boulette|pièce|portion|part|bâtard|pain|pavé|disque|fond|morceaux?|tranche|quenelle|galette|bande|abaisse|steak|filet|boudin|bâton|carré|tartelette|coque|darne|suprême|escalope|médaillon|cuisse|magret|poulet|lobe|tuile|ballottine)s? (?:de |d['’](?:environ )?)$/i,MOTS=/(?:^|\s)(?:une?|deux|trois|quatre|cinq|six|huit|dix|douze) (?:œufs?|jaunes?|blancs?)(?![\p{L}])/iu;
+function consigne(e,k,ing){let t='',piece=k!==1&&MOTS.test(e.brut);for(const[s,g]of e.s)t+=g&&s.trim()?'\x01'+s+'\x02':s;t=t.replace(/\x02(\s*)\x01/g,'$1').replace(/[\s\u00a0\u202f]+/g,' ').trim();
+ if(k!==1)t=t.replace(RQ,(x,a,m,b,u,i)=>{const av=t.slice(0,i).replace(/[\x01\x02]/g,'');if(PIECE.test(av)){piece=true;return x}if(/lèchefrite|buée/i.test(e.brut)&&!ing.includes((a+u).replace(/\s+/g,' ')))return x;return'\x03'+ecr(val(a)*k)+(b?m+ecr(val(b)*k):'')+u+'\x04'});
+ if(t[0]!=='\x01')t=t.replace(/^(\p{Lu}[\p{L}]*(?:er|ir|re))(?=[\s,])/u,'\x01$1\x02');
+ t=t.replace(/(\d) (?=°|%|(?:kg|g|ml|cl|dl|l|min|h|s|cm|mm)(?![\p{L}]))/gu,'$1\u00a0').replace(/ ([:;!?»])/g,'\u00a0$1');
+ return{h:esc(t).replace(/\x01/g,'<b>').replace(/\x02/g,'</b>').replace(/\x03/g,'<mark>').replace(/\x04/g,'</mark>'),piece}}
+/* « 25 min », « 1 h 30 », « 20 à 25 min » (le plus court, pour contrôler à temps). Pas de minuteur au-delà de quatre heures. */
+function minutes(s){const m=s.replace(/\s*(?:environ|au minimum|au moins)\s*/i,'').match(/^(\d+)(?:\s*à\s*\d+)?\s*(min|h)(?:\s*(\d+))?$/);if(!m)return 0;const n=m[2]==='h'?m[1]*60+ +(m[3]||0):+m[1];return n<=240?n:0}
+const enH=n=>n<60?n+' min':(n/60|0)+' h'+(n%60?' '+n%60:'');
+const PHASES=[[/après|finition|dress|service|gelée|entretien/i,'_eclat'],[/cuisson|cuire|rôti|poch|four/i,'_feu'],[/nuit|repos|soir|froid|pousse|apprêt/i,'_lune'],[/matin|jour/i,'_ete'],[/prépa|mise en place|farce|façonn|taill/i,'_couteau'],[/(?:)/,'_recettes']];
+const CHAUD={'#5b3a1e':'#b5541c','#8c2f55':'#c8325f','#1d5a85':'#c94c17','#8e1b1b':'#c0392b','#8a6400':'#b5541c','#2f5d3a':'#b84f22','#9a4a12':'#c0561a','#5a554e':'#a85a26'};
+/* Avancement de chaque recette, sur cet appareil : étape, quantités choisies. Oublié si le PDF change, ou après un mois. */
+const suivi=()=>{const o=ls.get('cuisine',{}),t=Date.now()-2592e6;for(const k in o)if(!(o[k].t>t))delete o[k];return o};
+const avance=f=>{const a=suivi()[f.id];return a&&a.pdf===f.pdf&&a.n>0?a:null};
+const pluriel=(q,u)=>q+' '+(nbr(q)>=2&&!/([sx]|^k?g|^[mcd]?l)$/i.test(u)?u+'s':u);
+/* Portions réglées dans Quantités pour cette fiche ; à défaut, celles de la recette commencée ; sinon celles de la fiche. */
+function dosage(f){if(S.id===f.id&&S.k>0&&isFinite(S.k)){const r=S.mode==='r',c=S.mode==='c';if(S.k!==1||!avance(f))return{k:S.k,l:!S.q2?'':r?'Moule de '+S.q2+' cm':c?'Cadre de '+S.q2+' cm':S.un==='recette'?'':pluriel(S.q2,S.un)}}
+ const a=avance(f);if(a?.k)return{k:a.k,l:a.l};const[q,u]=rendement(f);return{k:1,l:u==='recette'?'':pluriel(q,u)}}
+let CU=null;
+function boutons(f,R){$('vcu').hidden=f.projet!=='maurice'||R===null;$('vcn').hidden=f.projet!=='maurice'||R!==null;$('vc').disabled=!R;$('vc').lastChild.textContent=R?'Cuisiner':'Lecture des étapes…';const a=R&&avance(f);$('vr').hidden=!a||a.n>=R.length;if(a)$('vr').lastChild.textContent="Reprendre à l'étape "+(a.n+1)}
+async function cuisine(f,n=0){let R;try{R=await lisEtapes(f)}catch(e){return toast('La fiche ne se lit pas : '+e.message)}if(!R){toast('Les étapes de cette fiche ne se lisent pas : elle s\'affiche en PDF.');if(!$('dv').open)voir(f.id);return}
+ if(!f.ingredients)try{const x=await lire(new File([await octets(f)],'x.pdf'));if(x.ingredients){f.infos||=x.infos;f.partage?f.ingredients=x.ingredients:maj(f,{ingredients:x.ingredients})}}catch{}
+ if($('dc').open)return;const c=style(f);CU={id:f.id,pdf:f.pdf,R,n:Math.min(n,R.length-1),ing:f.ingredients||'',...dosage(f)};
+ peint($('dc'),c);$('dc').style.setProperty('--h',CHAUD[c[0]]||c[0]);const cat=f.categorie||'Recette';$('k-p').textContent=/boulang|patiss|petit|cuisine/.test(sans(cat))?cat:'Cuisine – '+cat;$('k-t').textContent=f.titre;
+ const q='Quantités × '+(Math.round(CU.k*100)/100).toLocaleString('fr-FR');$('k-l').textContent=CU.k===1?CU.l?'Pour '+CU.l:'Quantités de la fiche':CU.l?(/^(Moule|Cadre)/.test(CU.l)?'':'Pour ')+CU.l+', q'+q.slice(1):q;$('k-b').lastChild.textContent=CU.l||(CU.k===1?'':'× '+(Math.round(CU.k*100)/100).toLocaleString('fr-FR'));
+ $('k-il').innerHTML=CU.ing.split('\n').filter(l=>l.trim()).map(ligne).map(r=>r.ti?`<div class="kl ti">${esc(r.ti)}</div>`:r.no?`<div class="kl no">${esc(r.no)}</div>`:`<div class="kl"><b>${ecr(r.v*CU.k)}${r.w?' à '+ecr(r.w*CU.k):''} ${esc(accord(r.u,r.v*CU.k))}</b><span>${esc(ajuste(r.nom,CU.k,r.u))}${oeufs(r,CU.k)}</span></div>`).join('')||'<div class="kl no">La liste des ingrédients n\'a pas été lue sur cette fiche.</div>';
+ $('dc').classList.remove('ing');$('dc').append($('toast'));$('dc').showModal();history.pushState({cuisine:1},'');etape();veille(true)}
+function etape(){const{R,n,k}=CU,e=R[n],m=minutes(e.du),x=consigne(e,k,CU.ing.replace(/\s+/g,' '));
+ $('k-g').innerHTML=R.map((_,i)=>`<i class="${i<n?'o':i===n?'c':''}"></i>`).join('');$('k-ph').hidden=!e.p;if(e.p){$('k-ph').style.background=e.p.c;$('k-ph').innerHTML=pic(PHASES.find(([r])=>r.test(e.p.t))[1])+`<span>${esc(e.p.t)}</span>`}
+ $('k-n').innerHTML=`<b>Étape ${n+1}</b> sur ${R.length}`;$('k-tx').innerHTML=x.h;$('k-tx').className=e.brut.length>95?'lg':'';$('k-q').hidden=!x.piece;$('k-q').textContent=`Le nombre de pièces est celui de la fiche : multipliez-le par ${(Math.round(k*100)/100).toLocaleString('fr-FR')}.`;
+ for(const[i,v]of[['k-du',e.du],['k-te',e.te]]){$(i).hidden=!v;const b=$(i).lastChild;b.textContent=v;b.className=(v.length>9?'lg':'')+(i==='k-te'&&/\d/.test(v)?' ch':'')}
+ $('k-go').hidden=!m;const s=R[n+1];$('k-s').hidden=!s;if(s){const y=consigne(s,k,CU.ing.replace(/\s+/g,' ')).h.replace(/<\/?(b|mark)>/g,'');$('k-s').innerHTML='<b>Ensuite :</b> '+y[0].toLowerCase()+y.slice(1)}
+ $('k-av').disabled=!n;$('k-ap').firstChild.textContent=s?'Suivant':'Terminer';$('k-e').scrollTop=0;const o=suivi();o[CU.id]={n,k,l:CU.l,pdf:CU.pdf,t:Date.now()};ls.set('cuisine',o);cuisineTic(true);ajusteTaille()}
+/* La consigne rétrécit jusqu'à tenir à l'écran, sans descendre sous 22 pixels ; au-delà, elle défile. */
+function ajusteTaille(){const z=$('k-e'),t=$('k-tx');t.style.fontSize='';let n=parseFloat(getComputedStyle(t).fontSize);while(z.scrollHeight>z.clientHeight+1&&n>22)t.style.fontSize=--n+'px'}
+addEventListener('resize',()=>{if(CU)ajusteTaille()});
+const vers=d=>{if(!CU)return;if(CU.n+d<0)return;if(CU.n+d>=CU.R.length){const o=suivi();delete o[CU.id];ls.set('cuisine',o);CU.fini=true;return $('dc').close()}CU.n+=d;etape();$('k-e').focus({preventScroll:true})};
+$('k-ap').onclick=()=>vers(1);$('k-av').onclick=()=>vers(-1);$('k-x').onclick=()=>$('dc').close();
+const liste=v=>{$('dc').classList.toggle('ing',v);(v?$('k-f'):$('k-b')).focus({preventScroll:true})};$('k-b').onclick=()=>liste(true);$('k-f').onclick=$('k-v').onclick=()=>liste(false);
+$('dc').onkeydown=e=>{if(e.key==='ArrowRight')vers(1);if(e.key==='ArrowLeft')vers(-1)};$('dc').oncancel=e=>{if(e.target===$('dc')&&$('dc').classList.contains('ing')){e.preventDefault();liste(false)}};
+/* Fermer ramène à la fiche. Le bouton Retour du téléphone ferme aussi le mode cuisine, sans quitter Sapere. */
+$('dc').onclose=()=>{const c=CU;CU=null;veille(false);document.body.append($('toast'));if(history.state?.cuisine)history.back();if(c?.fini)toast('Recette terminée');if($('dv').open&&cur)lisEtapes(cur).then(R=>boutons(cur,R),()=>{})};
+addEventListener('popstate',()=>{if($('dc').open&&!history.state?.cuisine)$('dc').close()});
+/* Minuteurs : ceux de l'étape et tous les autres restent visibles, quelle que soit l'étape. */
+const cle=()=>CU.id+':'+CU.n,nomE=e=>{let t='';for(const m of e.brut.split(/[,;:.(]/)[0].trim().split(' ')){if((t+' '+m).length>38)break;t+=(t?' ':'')+m}return t.replace(/ (?:à|au|aux|de|du|des|d|en|et|la|le|les|sur|dans|par|un|une|avec|puis)$/i,'')};
+$('k-go').onclick=()=>{const e=CU.R[CU.n],r=cle(),t=M.find(t=>t.r===r&&reste(t)>0);if(t){son();if(t.pause!=null){t.fin=Date.now()+t.pause*1e3;delete t.pause}else t.pause=reste(t);sauve();return minut()}M=M.filter(t=>t.r!==r);lance(nomE(e),minutes(e.du),r)};
+$('k-m').onclick=e=>{const b=e.target.closest('button');if(!b)return;M=M.filter(t=>t.id!=b.dataset.id);sauve();minut()};
+function cuisineTic(neuf){if(!CU)return;const l=[...M].sort((a,b)=>reste(a)-reste(b)),z=$('k-m'),dit=t=>reste(t)>0?hms(reste(t)):'Terminé';
+ if(neuf||z.dataset.l!==l.map(t=>t.id).join()){z.dataset.l=l.map(t=>t.id).join();z.innerHTML=l.map(t=>`<div><span>${esc(t.n)}</span><b></b><button data-id="${t.id}" aria-label="Arrêter : ${esc(t.n)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('');ajusteTaille()}
+ l.forEach((t,i)=>{const d=z.children[i];d.children[1].textContent=dit(t);d.className=reste(t)<=0?'fin':''});
+ const r=cle(),t=M.find(t=>t.r===r&&reste(t)>0);$('k-go').classList.toggle('va',!!t);$('k-go').lastChild.textContent=t?(t.pause!=null?'Reprendre, ':'Pause, ')+hms(reste(t)):'Lancer '+enH(minutes(CU.R[CU.n].du))}
+/* Écran allumé : par Windows dans l'application, par le navigateur sur téléphone. La demande est refaite au retour dans Sapere. */
+let verrou=null,dite=false;async function veille(v){if(window.SAPERE_VEILLE)return window.SAPERE_VEILLE(v).catch(()=>{if(v)toast("L'écran peut se mettre en veille : Windows n'a pas accepté la demande.")});
+ try{if(!v){const w=verrou;verrou=null;return await w?.release()}const w=await navigator.wakeLock.request('screen');if(CU)verrou=w;else await w.release()}catch{if(v&&!dite&&!document.hidden){dite=true;toast("Ce téléphone peut éteindre l'écran : allongez le verrouillage automatique dans ses réglages.")}}}
+addEventListener('visibilitychange',()=>{if(CU&&!document.hidden&&!window.SAPERE_VEILLE)veille(true)});
+$('vc').onclick=()=>{if(cur)cuisine(cur)};$('vr').onclick=()=>{const a=cur&&avance(cur);if(a)cuisine(cur,a.n)};
+$('cuq').onclick=()=>{const f=F.find(x=>x.id===S.id);if(f)cuisine(f,avance(f)?.n||0)};
 
 /* ---- sommaire et export ---- */
 function sommaire(){let pg=2;const tot=F.reduce((n,f)=>n+(f.pages||1),0);$('sinfo').textContent=F.length?`${pl(F.length,'fiche')}, ${pl(tot,'page')}. Les flèches changent l'ordre dans chaque partie.`:'Le sommaire se remplit dès que des fiches sont rangées dans le livre.';$('exp').hidden=!F.length||!dl;
