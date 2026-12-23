@@ -14,7 +14,7 @@ A('[data-pic]').forEach(e=>pose(e,e.dataset.pic));
 // Une catégorie donne [foncé, moyen, clair, pictogramme], comme sur les fiches.
 const style=f=>(STYLES.find(([p,r])=>p===f.projet&&r.test(sans(f.categorie||'')))||STYLES.find(([p,r])=>p===f.projet&&!r.source.replace('(?:)','')))[2];
 const teint=c=>`--f:${c[0]};--m:${c[1]};--cl:${c[2]}`,peint=(e,c)=>{for(const[i,k]of['--f','--m','--cl'].entries())e.style.setProperty(k,c[i])};
-const RUB={livre:['#1d5a85','#4aa3d8','#edf6fb'],favoris:['#8e1b1b','#d94a4a','#fbeeee'],outils:['#9a4a12','#e0843a','#fdf2e8'],sommaire:['#3f4a5a','#6b7a8f','#eef0f3']};
+const RUB={livre:['#1d5a85','#4aa3d8','#edf6fb'],favoris:['#8e1b1b','#d94a4a','#fbeeee'],outils:['#9a4a12','#e0843a','#fdf2e8']};
 const SAI=[['_hiver','#2f5878','#5f9cc9','#edf4fa'],['_printemps','#8c2f55','#e0709a','#fdf0f4'],['_ete','#a66300','#efb920','#fff8e1'],['_automne','#8f3b14','#e0843a','#fdf2e8']],sais=m=>SAI[(m%12)/3|0];
 const pl=(n,s)=>n+' '+s+(n>1?'s':'');
 const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000)};
@@ -32,7 +32,7 @@ let ici='livre';
 function decor(){peint(document.body,ici==='saisons'?sais(mois).slice(1):RUB[ici])}
 /* L'adresse porte aussi la partie et le dossier ouverts (#livre/maurice/Pâtisserie/Les crèmes) : le bouton Retour marche. */
 const adresse=(p,c=[])=>'#livre'+[p,...c].filter(Boolean).map(x=>'/'+encodeURIComponent(x)).join('');
-function route(){let s;try{s=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{s=[]}ici=['livre','favoris','saisons','outils','sommaire'].find(x=>x===s[0])||'livre';part=ici==='livre'&&Object.hasOwn(PARTS,s[1]||'')?s[1]:'';chem=part?s.slice(2):[];const v=ici==='favoris'?'livre':ici;fav=ici==='favoris';A('section[id^=v-]').forEach(s=>s.hidden=s.id!=='v-'+v);if(ici==='outils')outil({quantites:'q',minuteur:'m',temperatures:'t'}[s[1]]||ls.get('outil','q'));A('aside nav a').forEach(a=>a.hash==='#'+ici||ici==='outils'&&a.dataset.o===ls.get('outil','q')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));decor()}
+function route(){let s;try{s=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{s=[]}ici=['livre','favoris','saisons','outils'].find(x=>x===s[0])||'livre';part=ici==='livre'&&Object.hasOwn(PARTS,s[1]||'')?s[1]:'';chem=part?s.slice(2):[];const v=ici==='favoris'?'livre':ici;fav=ici==='favoris';A('section[id^=v-]').forEach(s=>s.hidden=s.id!=='v-'+v);if(ici==='outils')outil({quantites:'q',minuteur:'m',temperatures:'t'}[s[1]]||ls.get('outil','q'));A('aside nav a').forEach(a=>a.hash==='#'+ici||ici==='outils'&&a.dataset.o===ls.get('outil','q')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));decor()}
 addEventListener('hashchange',()=>{cat='';$('q').value='';route();livre();scrollTo(0,0)});route();
 
 /* ---- livre ---- */
@@ -199,9 +199,9 @@ function saisons(){
  $('v-saisons').classList.toggle('annuel',an);tourne(S.filter(ok).length,s[0]);
  $('fam').innerHTML=[['','Tout','_saisons'],...Object.entries(FAM).map(([k,v])=>[k,...v])].map(([k,n,i])=>`<button class="chip" data-f="${k}" aria-pressed="${k===fam}">${pic(i)}${n==='Produits de la mer'?'Mer':n}</button>`).join('');
  const G=Object.entries(FAM).map(([k,v])=>[v,(an?PRODUITS:q?PRODUITS:S).filter(p=>p.f===k&&ok(p)).sort((a,b)=>an?a.n.localeCompare(b.n,'fr'):(b.m.includes(mois)-a.m.includes(mois))||(a.m.length===12)-(b.m.length===12)||(fin(b)||deb(b))-(fin(a)||deb(a))||a.n.localeCompare(b.n,'fr'))]).filter(([,l])=>l.length);
- const id=p=>PRODUITS.indexOf(p),nf=p=>{const n=avec(p).length;return n?`<span class="fr" title="${pl(n,'fiche')} du livre">${pic('_livre')}${n}</span>`:''};
+ const id=p=>PRODUITS.indexOf(p),nf=p=>{const n=avec(p).length;return n?`<span class="nf">${pl(n,'fiche')}</span>`:''};
  const etat=p=>!p.m.includes(mois)?`<small>${esc(periodes(p)[0].toUpperCase()+periodes(p).slice(1))}</small>`:p.m.length===12?"<small>Toute l'année</small>":fin(p)?'<small class="fin">Dernier mois</small>':deb(p)?`<small class="nou">Arrive</small>`:`<small>${jusq(fini(p,mois))}</small>`;
- $('prod').innerHTML=G.map(([v,l])=>an?`<div class="card anee"><div class="l t"><b>${v[0]}</b>${T.map(m=>`<span class="${m===mois?'ici':''}">${MO[m-1][0].toUpperCase()}</span>`).join('')}</div>${l.map(p=>`<button class="l" data-p="${id(p)}" aria-label="${esc(p.n)}, ${esc(periodes(p))}"><b>${pic(p.n)}${esc(court(p))}</b>${T.map(m=>`<span class="m${m===mois?' ici':''}${p.m.includes(m)?' o'+(m===1||!p.m.includes(m-1)?' d':'')+(m===12||!p.m.includes(m+1)?' e':''):''}"></span>`).join('')}</button>`).join('')}</div>`:`<h2>${pic(v[1])}${v[0]} <span>${l.length}</span></h2><div class="tu">${l.map(p=>`<button data-p="${id(p)}">${nf(p)}${pic(p.n)}<b>${esc(court(p))}</b>${etat(p)}</button>`).join('')}</div>`).join('')||'<p class="card" style="margin-bottom:20px">Aucun produit ne porte ce nom dans le calendrier.</p>';
+ $('prod').innerHTML=G.map(([v,l])=>an?`<div class="card anee"><div class="l t"><b>${v[0]}</b>${T.map(m=>`<span class="${m===mois?'ici':''}">${MO[m-1][0].toUpperCase()}</span>`).join('')}</div>${l.map(p=>`<button class="l" data-p="${id(p)}" aria-label="${esc(p.n)}, ${esc(periodes(p))}"><b>${pic(p.n)}${esc(court(p))}</b>${T.map(m=>`<span class="m${m===mois?' ici':''}${p.m.includes(m)?' o'+(m===1||!p.m.includes(m-1)?' d':'')+(m===12||!p.m.includes(m+1)?' e':''):''}"></span>`).join('')}</button>`).join('')}</div>`:`<h2>${pic(v[1])}${v[0]} <span>${l.length}</span></h2><div class="tu">${l.map(p=>`<button data-p="${id(p)}">${pic(p.n)}<b>${esc(court(p))}</b>${etat(p)}${nf(p)}</button>`).join('')}</div>`).join('')||'<p class="card" style="margin-bottom:20px">Aucun produit ne porte ce nom dans le calendrier.</p>';
  decor()}
 {const r=$('mois');let p=null,glisse=false;const ang=e=>{const b=r.firstChild.getBoundingClientRect(),k=b.width/412;return Math.atan2(e.clientY-b.top-264*k,e.clientX-b.left-206*k)*180/Math.PI};
  r.onpointerdown=e=>{if(e.button)return;p={a:ang(e),cumul:0,depart:angle};glisse=false};
@@ -407,9 +407,8 @@ $('vc').onclick=()=>{if(cur)cuisine(cur)};$('vr').onclick=()=>{const a=cur&&avan
 $('cuq').onclick=()=>{const f=F.find(x=>x.id===S.id);if(f)cuisine(f,avance(f)?.n||0)};
 
 /* ---- sommaire et export ---- */
-function sommaire(){let pg=2;const tot=F.reduce((n,f)=>n+(f.pages||1),0);$('sinfo').textContent=F.length?`${pl(F.length,'fiche')}, ${pl(tot,'page')}. Les flèches changent l'ordre dans chaque partie.`:'Le sommaire se remplit dès que des fiches sont rangées dans le livre.';$('exp').hidden=!F.length||!dl;
- $('som').innerHTML=F.length?Object.entries(PARTS).map(([k,v])=>{const l=range(k);return l.length?`<div class="so card"><h2>${pic(v[2])}${v[0]}</h2><ol>${l.map((f,i)=>`<li><span class="n">${i+1}</span>${pic(style(f)[3])}<span><b>${esc(f.titre)}</b><br><span class="sm mut">${esc(clair(dos(f)))}</span></span><button class="b" data-id="${esc(f.id)}" data-d="-1" aria-label="Monter ${esc(f.titre)}"${i?'':' disabled'}>↑</button><button class="b" data-id="${esc(f.id)}" data-d="1" aria-label="Descendre ${esc(f.titre)}"${i<l.length-1?'':' disabled'}>↓</button></li>`).join('')}</ol></div>`:''}).join(''):''}
-$('som').onclick=async e=>{const b=e.target.closest('[data-d]');if(!b)return;const f=F.find(x=>x.id===b.dataset.id),l=range(f.projet),i=l.indexOf(f),j=i+ +b.dataset.d;if(!l[j])return;[l[i],l[j]]=[l[j],l[i]];const ch=l.map((x,n)=>[x,n]).filter(([x,n])=>x.ordre!==n);ch.forEach(([x,n])=>x.ordre=n);sommaire();livre();try{for(const[x,n]of ch)await db.doc('fiches/'+x.id).update({ordre:n})}catch(er){toast('Ordre non enregistré : '+er.message)}};
+/* L'ordre choisi autrefois dans Sommaire (champ ordre) reste enregistré et sert encore au tri et à l'export. */
+function sommaire(){$('exp').hidden=!F.length||!dl}
 const win=s=>s.replace(/[\u202f\u00a0]/g,' ').replace(/[^\x20-\x7e\xa1-\xff–—‘’“”œŒ€…]/g,'');
 async function relier(dit){const L=await script(CDN+'pdf-lib/1.17.1/pdf-lib.min.js','PDFLib'),{PDFDocument,StandardFonts,rgb}=L,out=await PDFDocument.create(),n=await out.embedFont(StandardFonts.Helvetica),g=await out.embedFont(StandardFonts.HelveticaBold);
  const li=[];for(const[k,v]of Object.entries(PARTS)){const l=range(k);if(l.length){li.push([v[0],v[1]]);l.forEach(f=>li.push(f))}}
