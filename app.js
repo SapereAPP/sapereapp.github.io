@@ -7,7 +7,7 @@ const PARTS={maurice:['Recettes','#9a4a12','_recettes'],marcel:['Savoirs','#1f5f
 let PA=null,vue=[],db=null,assets=null,dl=null,F=[],part='',chem=[],cat='',fav=false,mois=new Date().getMonth()+1,fam='',cur=null,pend=[];
 /* ---- pictogrammes et couleurs ---- */
 /* Les noms en _ sont des traits fins : leur couleur est --c, blanche sur un fond foncé (voir .l dans index.html). Les produits restent des images en couleur. */
-const TRAIT={_livre:'#1d5a85',_partage:'#4d5968',_sommaire:'#3f4a5a',_note:'#3f4a5a',_outils:'#9a4a12',_ordi:'#3f4a5a',_tel:'#3f4a5a',_savoirs:'#1f5f66',_chimie:'#1f5f66',_label:'#1f5f66',_couteau:'#1f5f66',_marche:'#1f5f66',_vins:'#7a1c30',_bulles:'#1f4d3a',_favoris:'#a82424',_viande:'#8e1b1b',_volaille:'#8e1b1b',_saisons:'#2f6b3a',_legumes:'#2f5d3a',_ok:'#2f6b3a',_fruits:'#a63d50',_mer:'#1d5a85',_maj:'#1d5a85',_hiver:'#2f5878',_printemps:'#8c2f55',_patisserie:'#8c2f55',_ete:'#a66300',_automne:'#8f3b14',_pain:'#7a4d22',_fromage:'#8a6400',_base:'#5a554e'},trait=k=>TRAIT[k]||'#9a4a12';
+const TRAIT={_livre:'#1d5a85',_partage:'#4d5968',_sommaire:'#3f4a5a',_note:'#3f4a5a',_outils:'#9a4a12',_ordi:'#3f4a5a',_tel:'#3f4a5a',_savoirs:'#1f5f66',_chimie:'#1f5f66',_label:'#1f5f66',_couteau:'#1f5f66',_ustensile:'#1f5f66',_marche:'#1f5f66',_vins:'#7a1c30',_bulles:'#1f4d3a',_favoris:'#a82424',_viande:'#8e1b1b',_volaille:'#8e1b1b',_saisons:'#2f6b3a',_legumes:'#2f5d3a',_ok:'#2f6b3a',_fruits:'#a63d50',_mer:'#1d5a85',_maj:'#1d5a85',_hiver:'#2f5878',_printemps:'#8c2f55',_patisserie:'#8c2f55',_ete:'#a66300',_automne:'#8f3b14',_pain:'#7a4d22',_fromage:'#8a6400',_base:'#5a554e'},trait=k=>TRAIT[k]||'#9a4a12';
 const src={},pic=k=>!PIC[k]?'':k[0]==='_'?`<svg class="pi l" viewBox="0 0 24 24" style="--c:${trait(k)}" aria-hidden="true">${PIC[k]}</svg>`:`<img class="pi" alt="" src="${src[k]??='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128">'+PIC[k]+'</svg>')}">`;
 const pose=(e,k)=>{e.innerHTML=pic(k);e.style.display='contents'};
 A('[data-pic]').forEach(e=>pose(e,e.dataset.pic));
@@ -264,24 +264,29 @@ function rendement(f){for(const s of String(f.infos||'').split('·')){if(/\d\s*(
 const EX={id:'',nom:'Pâte à crêpes',ing:'500 g de farine\n4 œufs\n1 l de lait entier\n60 g de beurre\n5 g de sel fin',mode:'n',q1:'4',q2:'10',un:'portions',ex:1};
 let S=(o=>o&&'ing'in o&&typeof o.ing==='string'?{id:'',nom:'Liste collée',un:'portions',...o}:{...EX})(ls.get('quantites'));if(S.ing===EX.ing&&!S.id)S={...EX,...S,nom:EX.nom,ex:1};
 S.k??=surf(S.q2,S.mode)/surf(S.q1,S.mode)||1;
-function choix(){const q=sans($('qr').value.trim()),R=range('maurice').concat(range('marcel').filter(f=>f.ingredients)),l=R.filter(f=>!q||sans(f.titre+' '+f.categorie).includes(q));$('qr').hidden=R.length<7;
- $('cl').innerHTML=l.map(f=>`<button data-id="${esc(f.id)}" data-f style="${teint(style(f))}" aria-pressed="${S.id===f.id}">${pic(style(f)[3])}<span>${esc(f.titre)}</span></button>`).join('')||`<p class="mut sm">${R.length?'Aucune recette à ce nom.':'Les recettes rangées dans le livre apparaîtront ici. En attendant, vous pouvez lire un PDF ou coller une liste.'}</p>`;
- $('coller').setAttribute('aria-pressed',!S.id)}
+/* Fenêtre de choix : recherche, trois dernières recettes, puis un dossier à déplier à la fois. */
+const recents=()=>ls.get('recettes',[]).map(i=>F.find(f=>f.id===i)).filter(Boolean).slice(0,3);
+function choix(){if(!$('dq').open)return;const q=sans($('qr').value.trim()).split(/\s+/).filter(Boolean),R=range('maurice').concat(range('marcel').filter(f=>f.ingredients)),
+ bt=(f,s)=>`<button data-id="${esc(f.id)}" data-f style="${teint(style(f))}" aria-pressed="${S.id===f.id}">${pic(style(f)[3])}<span>${esc(f.titre)}${s?`<small>${esc(s)}</small>`:''}</span></button>`,ou=f=>clair(dos(f)),tete=f=>f.projet==='marcel'?'Savoirs':segs(f)[0]||'Autres';
+ if(!R.length)return $('cl').innerHTML='<p class="mut">Les recettes rangées dans le livre apparaîtront ici. En attendant, vous pouvez lire un PDF ou coller une liste.</p>';
+ if(q.length){const l=R.filter(f=>(h=>q.every(m=>h.includes(m)))(sans(f.titre+' '+f.categorie+' '+dos(f))));return $('cl').innerHTML=l.length?`<div class="rec">${l.map(f=>bt(f,ou(f))).join('')}</div>`:'<p class="mut">Aucune recette à ce nom.</p>'}
+ const G=new Map;for(const f of R){const k=tete(f);(G.get(k)||G.set(k,[]).get(k)).push(f)}const re=recents();
+ $('cl').innerHTML=(re.length?`<h4>Dernières recettes</h4><div class="rec">${re.map(f=>bt(f)).join('')}</div><h4>Par dossier</h4>`:'')+[...G].sort((a,b)=>(a[0]==='Savoirs')-(b[0]==='Savoirs')||a[0].localeCompare(b[0],'fr')).map(([k,l])=>`<details name="dq" data-f style="${teint(k==='Savoirs'?style(l[0]):styleD('maurice',[k]))}"${G.size===1?' open':''}><summary>${DOS}${esc(k)}<span>${l.length}</span>${CHEV}</summary><div class="li1">${l.map(f=>bt(f,segs(f).slice(1).join(', '))).join('')}</div></details>`).join('')}
+A('[data-choisir]').forEach(b=>b.onclick=()=>{$('qr').value='';$('dq').showModal();choix();$('dq').querySelector('.db').scrollTop=0;if(etroit.matches)$('dqx').focus()});$('dqx').onclick=()=>$('dq').close();
 $('qr').oninput=choix;
 function prend(o){S={mode:'n',k:1,...o};$('ing').hidden=true;$('q1').value=S.q1;$('q2').value=S.q1;S.q2=S.q1;$('corr').setAttribute('aria-expanded',false);choix();calc()}
-async function charge(f){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});
- if(!f.ingredients&&f.pdf){$('ri').textContent='Lecture des ingrédients…';try{const x=await lire(new File([await octets(f)],'x.pdf'));if(x.ingredients){f.infos||=x.infos;f.partage?f.ingredients=x.ingredients:maj(f,{ingredients:x.ingredients});if(S.id===f.id){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:x.ingredients,q1:n,un})}return}}catch{}if(S.id===f.id){calc();montre()}}
- if(innerWidth<1000)$('res').scrollIntoView({block:'start'})}
-$('cl').onclick=e=>{const b=e.target.closest('button');if(b)charge(F.find(f=>f.id===b.dataset.id))};
+async function charge(f){ls.set('recettes',[f.id,...ls.get('recettes',[]).filter(i=>i!==f.id)].slice(0,8));const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});
+ if(!f.ingredients&&f.pdf){$('ri').textContent='Lecture des ingrédients…';try{const x=await lire(new File([await octets(f)],'x.pdf'));if(x.ingredients){f.infos||=x.infos;f.partage?f.ingredients=x.ingredients:maj(f,{ingredients:x.ingredients});if(S.id===f.id){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:x.ingredients,q1:n,un})}return}}catch{}if(S.id===f.id){calc();montre()}}}
+$('cl').onclick=e=>{const b=e.target.closest('button');if(b){$('dq').close();charge(F.find(f=>f.id===b.dataset.id));scrollTo(0,0)}};
 const montre=()=>{$('ing').hidden=false;$('corr').setAttribute('aria-expanded',true)};
-$('coller').onclick=()=>{prend({id:'',nom:'Liste collée',ing:'',q1:'4',un:'portions'});montre();$('ing').focus()};
-$('lirepdf').onclick=()=>$('file2').click();$('file2').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('ri').textContent='Lecture du PDF…';try{const x=await lire(f),[n,un]=rendement(x);prend({id:'',nom:x.titre,ing:x.ingredients,q1:n,un,projet:x.projet,categorie:x.categorie});if(!x.ingredients){montre();toast('Aucune liste « Ingrédients » trouvée dans ce PDF.')}}catch(er){calc();toast('Ce PDF ne peut pas être lu.')}};
+$('coller').onclick=()=>{$('dq').close();prend({id:'',nom:'Liste collée',ing:'',q1:'4',un:'portions'});montre();$('ing').focus()};
+$('lirepdf').onclick=()=>$('file2').click();$('file2').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('dq').close();$('ri').textContent='Lecture du PDF…';toast('Lecture du PDF…');try{const x=await lire(f),[n,un]=rendement(x);prend({id:'',nom:x.titre,ing:x.ingredients,q1:n,un,projet:x.projet,categorie:x.categorie});if(!x.ingredients){montre();toast('Aucune liste « Ingrédients » trouvée dans ce PDF.')}}catch(er){calc();toast('Ce PDF ne peut pas être lu.')}};
 $('corr').onclick=()=>{const o=$('ing').hidden;$('ing').hidden=!o;$('corr').setAttribute('aria-expanded',o);if(o)$('ing').focus()};
 $('ing').oninput=()=>{S.ing=$('ing').value;if(S.ex){S.ex=0;S.nom='Liste collée'}calc()};
 $('ing').onchange=()=>{const f=F.find(x=>x.id===S.id);if(f&&f.ingredients!==S.ing){if(f.partage){f.ingredients=S.ing;return}maj(f,{ingredients:S.ing});toast('Liste corrigée dans le livre')}};
 let RL=[];
 function calc(sauf){const m=S.mode,k=S.k,ok=k>0&&isFinite(k),f=F.find(x=>x.id===S.id)||{projet:S.projet||'maurice',categorie:S.categorie||''},c=style(f);
- ls.set('quantites',S);peint($('res'),c);pose($('rp'),c[3]);$('rn').textContent=S.nom+(S.ex?' (exemple)':'');$('cuq').hidden=!S.id||f.projet!=='maurice'||!f.id;if($('ing').value!==S.ing)$('ing').value=S.ing;
+ ls.set('quantites',S);$('res').hidden=!!S.ex;$('qv').hidden=!S.ex;peint($('res'),c);pose($('rp'),c[3]);$('rn').textContent=S.nom+(S.ex?' (exemple)':'');$('cuq').hidden=!S.id||f.projet!=='maurice'||!f.id;if($('ing').value!==S.ing)$('ing').value=S.ing;
  for(const i of['q1','q2'])if($(i)!==document.activeElement)$(i).value=S[i];
  A('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));A('#ra [data-k]').forEach(b=>b.setAttribute('aria-pressed',Math.abs(b.dataset.k-k)<.001));
  const u=m==='n'?S.un:m==='r'?'diamètre, cm':'L × l, cm';$('l1').textContent=`Fiche (${u})`;$('l2').textContent=`Je veux (${u})`;
