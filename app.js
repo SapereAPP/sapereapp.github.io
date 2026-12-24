@@ -86,7 +86,7 @@ function cherche(base,mots){const D=f=>[f.titre,f.categorie+' '+dos(f),f.ingredi
  return{Q,G,l:G.flat().map(x=>x.f)}}
 const bout=(s,Q)=>{if(s.length<=110)return s;const n=sans(s),i=Math.max(0,Math.min(...Q.map(q=>{const k=n.search(q);return k<0?1e6:k}))-35);return(i?'…':'')+s.slice(i,i+105).trim()+(i+105<s.length?'…':'')};
 function livre(){
- if(tire)return;
+ if(tire)return;queueMicrotask(encartT);
  const favs=F.filter(f=>f.fav).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
  $('n-l').textContent=F.length||'';$('n-f').textContent=favs.length||'';
  $('fl').innerHTML=favs.map(f=>`<button data-id="${esc(f.id)}">${pic(style(f)[3])}<span>${esc(f.titre)}</span></button>`).join('')||'<p>Touchez le cœur d\'une fiche pour la garder ici.</p>';
@@ -267,8 +267,21 @@ async function lire(file){
 /* Dossier proposé : celui qui est ouvert, sinon un dossier existant du même nom que la catégorie. */
 const chemins=p=>[...new Set(F.filter(f=>f.projet===p).flatMap(f=>{const s=segs(f);return s.map((_,i)=>s.slice(0,i+1).join('/'))}))].sort((a,b)=>a.localeCompare(b,'fr'));
 /* Une fiche remplacée reste dans son dossier. */
-/* Sinon, un dossier existant du nom de la catégorie, ou celui de toutes les fiches de cette catégorie. Sans dossier connu, rien n'est proposé : on demande. */
-const propose=p=>{if(jumelle(p))return dos(jumelle(p));if(part===p.projet&&chem.length&&chem[0]!==SANSC)return chem.join('/');const k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC),n=l.find(d=>sans(d.split('/').pop())===k);if(n)return n;
+/* Sinon, la place se devine d'après le titre, les ingrédients et la catégorie, comparés aux noms des dossiers et aux fiches qu'ils contiennent. Un dossier n'est proposé que s'il se détache nettement ; sinon, on demande. */
+const VIDES=new Set('les des une aux avec sans pour par sur dans chez base technique realiser maison environ gros gousse feuille kilo gramme litre cuillere soupe cafe sel fin poivre eau moulin table'.split(' '));
+/* « pâté » et « pâte » ne sont pas le même mot : le é final est gardé. */
+const motsD=t=>(sans((t||'').normalize('NFC').replace(/[éÉ](?=s?(?!\p{L}))/gu,'ee')).match(/[a-z]{3,}/g)||[]).map(m=>m.length>3?m.replace(/[sx]$/,''):m).filter(m=>!VIDES.has(m));
+function devine(p){const L=F.filter(f=>f.projet===p.projet&&dos(f));if(!L.length)return'';const df={},sac=f=>{const m={};for(const w of motsD(f.titre))m[w]=2;for(const l of(f.ingredients||'').split('\n').slice(0,12))for(const w of motsD(l))m[w]??=.7;return m},S=L.map(sac),P=sac(p);for(const m of S)for(const w in m)df[w]=(df[w]||0)+1;
+ const idf=w=>Math.log((L.length+1)/(df[w]||.5)),norme=m=>Math.sqrt(Object.entries(m).reduce((n,[w,v])=>n+(v*idf(w))**2,0))||1,NP=norme(P),k=sans(p.categorie||''),memec=L.filter(f=>sans(f.categorie||'')===k).length,R=[];
+ const ti=new Set(motsD(p.titre)),ing=(p.ingredients||'').split('\n').slice(0,3).map(l=>new Set(motsD(l)));
+ for(const d of chemins(p.projet)){if(d===SANSC)continue;const c=d.split('/'),n=motsD(c.at(-1)),nomme=sans(c.at(-1))===k;
+  const q=!n.length?0:n.every(w=>ti.has(w))?1+.15*c.length:ing.some(i=>n.every(w=>i.has(w)))?(n.length>1?.8:.3):n.some(w=>ti.has(w))?.45:0;let v=0,m=0,nb=0;
+  L.forEach((f,i)=>{if(segs(f).join('/')!==d)return;nb++;const s=S[i],g=sans(f.categorie||'')===k;let x=0;for(const w in P)if(s[w])x+=P[w]*s[w]*idf(w)**2;v=Math.max(v,x/NP/norme(s)*(g?1:.5));if(g)m++});
+  // Un dossier qui ne contient que des sous-dossiers n'est jamais proposé.
+  if(nb)R.push([d,(2*q+1.6*v+(memec>2?m/memec:0)+(nomme?1.1:0))*(m||nomme||!k?1:.5)])}
+ R.sort((a,b)=>b[1]-a[1]);return R.length&&R[0][1]>=1&&R[0][1]-(R[1]?.[1]||0)>=.3?R[0][0]:''}
+/* En dernier, un dossier existant du nom de la catégorie, ou celui de toutes les fiches de cette catégorie. Sans dossier connu, rien n'est proposé : on demande. */
+const propose=p=>{if(jumelle(p))return dos(jumelle(p));if(!p.guet&&part===p.projet&&chem.length&&chem[0]!==SANSC)return chem.join('/');const v=devine(p);if(v)return v;const k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC),n=l.find(d=>sans(d.split('/').pop())===k&&F.some(f=>f.projet===p.projet&&segs(f).join('/')===d));if(n)return n;
  const g=k?[...new Set(F.filter(f=>f.projet===p.projet&&sans(f.categorie||'')===k&&dos(f)).map(dos))]:[];return g.length===1?g[0]:k&&(!l.length||p.projet==='marius')?p.categorie:''};
 /* La catégorie donne la couleur de la fiche : elle suit la place choisie quand celle-ci a sa propre couleur. */
 const catDe=(q,d,avant)=>{const c=d.split('/'),x=c.findLast(n=>STYLES.some(([p,r])=>p===q&&r.source!=='(?:)'&&r.test(sans(n))));return!x?avant:style({projet:q,categorie:avant})===styleD(q,[x])?avant:x};
@@ -297,10 +310,10 @@ const ou=p=>p.edit?dos(p):p.dossier||'';
 /* Une place en couleur : le dossier en gras, ceux qui le contiennent au-dessus. */
 const lieu=(q,d,x='',fl=BASS)=>{const c=d.split('/').filter(Boolean),k=c.length?styleS(q,c):null;return k?`<button class="lieu" data-f style="${teint(k)}" ${x}>${picC(k)}<span><small>${esc([q==='maurice'?'':PARTS[q][0],...c.slice(0,-1)].filter(Boolean).join(' › '))}</small>${esc(c.at(-1))}</span>${fl}</button>`:`<button class="lieu vi" ${x}>Choisir où la ranger${fl}</button>`};
 function revue(lot=enLot){enLot=!!lot;const ed=!!pend[0]?.edit,n=pend.length;for(const p of coches)if(!pend.includes(p))coches.delete(p);
- $('it').textContent=ed?'Modifier la fiche':'Ranger '+pl(n,'fiche');$('idel').hidden=!ed;$('idel').textContent='Supprimer la fiche';$('ix').disabled=enRang=arret=false;$('ix').textContent='Annuler';$('il').inert=false;const J=cibles(),RM=remarques();
+ const tr=!!pend[0]?.guet;$('it').textContent=ed?'Modifier la fiche':tr?motTrouve(pend):'Ranger '+pl(n,'fiche');$('idel').hidden=!ed;$('idel').textContent='Supprimer la fiche';$('ix').disabled=enRang=arret=false;$('ix').textContent='Annuler';$('il').inert=false;const J=cibles(),RM=remarques();
  if(lot&&!ed){const g=new Map;for(const p of pend){const k=p.projet+'/'+p.dossier;(g.get(k)||g.set(k,[]).get(k)).push(p)}const neuves=pend.filter(p=>!J.get(p)).length;
   $('il').innerHTML=`<p style="margin-bottom:14px">${pl(neuves,'nouvelle fiche').replace('nouvelle fiches','nouvelles fiches')}, ${n-neuves} déjà dans le livre. Les notes et les favoris sont conservés.</p>`+[...g.values()].map(l=>`<div class="lot card">${lieu(l[0].projet,l[0].dossier,`data-g="${pend.indexOf(l[0])}"`)}<ul>${l.map(p=>`<li>${esc(p.titre)}${p.id0?' <span>déjà là, rangée ici</span>':J.get(p)?' <span>remplace l\'ancienne version</span>':''}</li>`).join('')}</ul></div>`).join('')}
- else $('il').innerHTML=(ed||n<2?'':coches.size?`<div class="coche">${pl(coches.size,'fiche')} ${coches.size>1?'cochées':'cochée'}<button class="b" data-a="place">${coches.size>1?'Choisir leur place':'Choisir sa place'}</button></div>`:`<div class="coche non"><span>Cochez les fiches qui vont au même endroit.</span><button class="b" data-a="tout">Tout cocher</button></div>`)+pend.map((p,i)=>`<div class="rf${coches.has(p)?' on':''}${ed||n<2?' seul':''}" data-i="${i}">${ed||n<2?'':`<button class="cq" role="checkbox" aria-checked="${coches.has(p)}" aria-label="Cocher ${esc(p.titre)}"><i>${OKS}</i></button>`}<img alt="" src="${vigne(p)}"><div>${ed||titreO===p||!p.titre.trim()?`<input data-k="titre" id="it${i}" aria-label="Titre de la fiche" value="${esc(p.titre)}">`:`<button class="ti" data-a="titre">${esc(p.titre)}</button>`}${lieu(p.projet,ou(p),'data-a="lieu"')}<p class="sm mut" data-m>${RM[i]}</p></div>${ed?'':`<button class="cr" data-a="titre" aria-label="Changer le titre de ${esc(p.titre)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`}</div>`).join('');
+ else $('il').innerHTML=(tr&&!coches.size?`<p class="mut" style="margin:0 0 12px 4px">${n>1?'Vérifiez leur place, puis rangez. Touchez la croix pour en laisser une de côté.':'Vérifiez sa place, puis rangez. Touchez la croix pour la laisser de côté.'}</p>`:ed||n<2?'':coches.size?`<div class="coche">${pl(coches.size,'fiche')} ${coches.size>1?'cochées':'cochée'}<button class="b" data-a="place">${coches.size>1?'Choisir leur place':'Choisir sa place'}</button></div>`:`<div class="coche non"><span>Cochez les fiches qui vont au même endroit.</span><button class="b" data-a="tout">Tout cocher</button></div>`)+pend.map((p,i)=>`<div class="rf${tr?' tr':''}${coches.has(p)?' on':''}${ed||n<2?' seul':''}" data-i="${i}">${ed||n<2?'':`<button class="cq" role="checkbox" aria-checked="${coches.has(p)}" aria-label="Cocher ${esc(p.titre)}"><i>${OKS}</i></button>`}<img alt="" src="${vigne(p)}"><div>${ed||titreO===p||!p.titre.trim()?`<input data-k="titre" id="it${i}" aria-label="Titre de la fiche" value="${esc(p.titre)}">`:`<button class="ti" data-a="titre">${esc(p.titre)}</button>`}${lieu(p.projet,ou(p),'data-a="lieu"')}<p class="sm mut" data-m>${RM[i]}</p></div>${ed?'':tr?`<button class="cr" data-a="non" aria-label="Laisser ${esc(p.titre)} de côté"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:`<button class="cr" data-a="titre" aria-label="Changer le titre de ${esc(p.titre)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`}</div>`).join('');
  pret1();if(!$('di').open)$('di').showModal()}
 /* Rien ne se range sans titre ni sans place. */
 function pret1(){const ed=pend[0]?.edit,n=pend.length,t=pend.filter(p=>!p.titre.trim()).length,s=ed?0:pend.filter(p=>!p.dossier).length;$('iok').textContent=ed?'Enregistrer':n>1?`Ranger les ${n} fiches`:'Ranger la fiche';$('iok').disabled=t+s>0;$('iatt').textContent=s?`${pl(s,'fiche')} ${s>1?'attendent encore leur':'attend encore sa'} place.`:t?'Il manque un titre.':''}
@@ -310,6 +323,7 @@ $('il').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=pend
  if(b.dataset.g){const q=pend[b.dataset.g];return choisirPlace(pend.filter(x=>x.projet===q.projet&&x.dossier===q.dossier))}
  if(a==='tout'){coches=new Set(pend);return revue()}if(a==='place')return choisirPlace([...coches]);if(!p)return;
  if(b.classList.contains('cq')){coches.has(p)?coches.delete(p):coches.add(p);const y=$('di').scrollTop;revue();$('di').scrollTop=y;$('il').querySelector(`.rf[data-i="${pend.indexOf(p)}"] .cq`)?.focus({preventScroll:true});return}
+ if(a==='non')return ecarte(p);
  if(a==='lieu')return choisirPlace(coches.has(p)?[...coches]:[p]);
  if(a==='titre'){titreO=titreO===p&&p.titre.trim()?null:p;revue();const i=$('it'+pend.indexOf(p));i?.focus();i?.select()}};
 
@@ -335,19 +349,50 @@ $('drl').onclick=e=>{const b=e.target.closest('button');if(!b)return;const D=b.d
 $('drl').onsubmit=e=>{e.preventDefault();const f=e.target,n=f.n.value.replace(/\s*\/\s*/g,' - ').trim(),dans=f.s?.value??f.dataset.c;if(!n)return f.n.focus();const d=dans?dans+'/'+n:n;if(d.split('/').length>6)return toast('Six niveaux de dossiers au plus.');if(sans(n)===sans(SANSC))return toast('Choisissez un autre nom.');
  // Un nom déjà pris, à un accent ou une majuscule près, est le dossier existant.
  range1(arbre(PL.p).find(x=>sans(x)===sans(d))||d)};
+/* ---- fiches trouvées toutes seules, sur PC : TR garde celles qui attendent, par empreinte ---- */
+const TR=new Map;let GUETE=null,remis=new Set,flaire1=false;
+const BANDEAU=/^(boulangerie|patisserie|petit ?-? ?dejeuner|cuisine|recettes?|infos?|savoirs?|vins?)(\s*[–—·|-]\s*\S.*)?$/;
+/* Un PDF de Téléchargements ressemble à une fiche s'il est en A4 debout, court, avec un bandeau en capitales (« CUISINE – POISSON », « PÂTISSERIE », « INFO – CHIMIE »…) au-dessus du titre. */
+async function ressemble(buf){const d=await ouvrir(buf);try{if(d.numPages>4)return false;const v=(await d.getPage(1)).getViewport({scale:1});if(Math.abs(v.width-595)>6||Math.abs(v.height-842)>6)return false;
+  const{lig,H}=await extrait(d),L=lig.filter(l=>l.i===1&&l.y<H*.25).map(l=>({...l,s:propre(l.s)})).filter(l=>l.s),mx=Math.max(0,...L.map(l=>l.h)),ty=L.find(l=>l.h>mx-1)?.y??0;
+  return L.some(l=>{if(l.y>=ty-4)return false;const m=l.s.split(' '),t=m.length>3&&l.s.replace(/ /g,'').length/m.length<2.6?l.s.replace(/ /g,''):l.s;return t===t.toUpperCase()&&BANDEAU.test(sans(t).trim())})}finally{d.destroy?.()}}
+/* De plusieurs versions d'une même fiche, seule la plus récente est proposée. */
+const trouvees=()=>{const m=new Map;for(const t of TR.values()){const k=cleT(t);if(!m.has(k)||m.get(k).guet.quand<t.guet.quand)m.set(k,t)}return[...m.values()].sort((a,b)=>b.guet.quand-a.guet.quand)};
+const ancienne=t=>{const j=jumelle(t,new Set);return j&&j.maj>=t.guet.quand};
+const motTrouve=l=>{const n=l.length,r=l.filter(t=>jumelle(t,new Set)).length,x=n>1?'s':'';return r===n?`${n} fiche${x} modifiée${x} trouvée${x}`:r?`${n} fiches trouvées`:`${n} nouvelle${x} fiche${x} trouvée${x}`};
+const ilya=t=>{const m=Math.floor((Date.now()-t)/6e4),h=Math.floor(m/60);return m<1?'à l\'instant':m<60?`il y a ${pl(m,'minute')}`:h<24?`il y a ${pl(h,'heure')}`:h<48?'hier':'le '+new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',...(new Date(t).getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})})};
+function encartT(){const l=trouvees(),v=!!l.length&&l.some(t=>!remis.has(t.guet.sha))&&!$('accueil').parentElement.hidden&&!$('tete').hidden&&!$('cherche').hidden&&!fav&&!$('q').value.trim()&&!enRang;$('nv').hidden=!v;if(!v)return;
+ const D=[...new Set(l.map(t=>t.guet.dossier))];$('nva').innerHTML=l.slice(0,3).map(t=>`<img alt="" src="${t.guet.vu??=URL.createObjectURL(t.vig)}">`).join('');$('nvt').textContent=motTrouve(l);$('nvd').textContent=`Dans ${D.length>1?D.slice(0,-1).join(', ')+' et '+D.at(-1):D[0]}, ${ilya(l[0].guet.quand)}`}
+async function guette(){if(!window.SAPERE_GUET||flaire1||enRang||enLecture||!db)return;flaire1=true;try{const g=await window.SAPERE_GUET();GUETE=g.off?null:g;if(g.off)return;dossiersT();
+  const S=new Map(g.trouves.map(t=>[t.sha,t]));for(const[h,t]of TR)if(!S.has(h)||ancienne(t)){if(S.has(h))window.SAPERE_GUET('vus',{[h]:'vieux'}).catch(()=>{});URL.revokeObjectURL(t.guet.vu);TR.delete(h)}
+  await pdfjs();
+  for(const t of S.values()){if(TR.has(t.sha))continue;if(enRang||enLecture)break;let f;try{f=await window.SAPERE_GUET.lis(t)}catch{continue}
+   let x=null;try{if(t.fiches||await ressemble(await f.arrayBuffer()))x=await lire(f)}catch{}
+   if(!x){await window.SAPERE_GUET('vus',{[t.sha]:t.fiches?'ecarte':'non'});continue}
+   x.guet=t;if(ancienne(x)){await window.SAPERE_GUET('vus',{[t.sha]:'vieux'});continue}
+   TR.set(t.sha,x);encartT();await new Promise(r=>setTimeout(r,30))}}catch{}finally{flaire1=false;encartT()}}
+function ecarte(p){window.SAPERE_GUET('vus',{[p.guet.sha]:'ecarte'}).catch(e=>toast(e.message));TR.delete(p.guet.sha);pend=pend.filter(x=>x!==p);coches.delete(p);if(titreO===p)titreO=null;encartT();if(pend.length)revue();else $('di').close();toast(`« ${p.titre} » est laissée de côté. « Ajouter » permet de la reprendre.`)}
+$('nvo').onclick=()=>{if(enRang||enLecture)return toast('Un ajout est déjà en cours. Attendez qu\'il se termine.');nes=new Set;pend=trouvees().map(t=>({...t}));for(const p of pend)p.dossier=jumelle(p)?dos(jumelle(p)):p.guet.chemin.length?p.guet.chemin.map(joli).join('/'):propose(p);if(pend.length)revue(false)};
+$('nvp').onclick=()=>{for(const h of TR.keys())remis.add(h);encartT();toast('Elles seront proposées à la prochaine ouverture de Sapere.')};
+/* Fenêtre « Dossiers surveillés » */
+function dossiersT(){$('da3').hidden=!GUETE;if(!GUETE)return;$('dgl').innerHTML=GUETE.dossiers.map((d,i)=>`<div class="li9">${pic(d.genre==='tele'?'_maj':/inform/i.test(d.nom)?'_savoirs':/somm?el|vin/i.test(d.nom)?'_vins':'_recettes')}<span><b>${esc(d.nom)}</b><small>${d.absent?'Introuvable pour le moment':d.genre==='tele'?'Seulement les PDF qui ressemblent à une fiche':d.fiches?(d.genre==='bureau'?'Sur le bureau, sous':'Sous')+'-dossiers compris':'Les PDF qui ressemblent à une fiche, sous-dossiers compris'}</small></span><button class="sw" role="switch" aria-checked="${d.actif}" data-i="${i}" aria-label="Surveiller ${esc(d.nom)}"><i></i></button></div>`).join('')}
+const regleT=async(a,x)=>{try{const g=await window.SAPERE_GUET(a,x);if(!g.annule){GUETE=g;dossiersT();guette()}}catch(e){toast(e.message)}};
+$('dgl').onclick=async e=>{const b=e.target.closest('.sw');if(!b)return;const i=b.dataset.i,d=GUETE.dossiers[i];await regleT('regle',{id:d.id,actif:!d.actif});$('dgl').querySelector(`[data-i="${i}"]`)?.focus()};
+$('dga').onclick=()=>regleT('ajouter');$('dgx').onclick=()=>$('dg').close();$('da3').onclick=()=>{$('da').close();dossiersT();$('dg').showModal()};
+if(window.SAPERE_GUET){setTimeout(guette,1500);setInterval(guette,1e4);addEventListener('focus',guette)}
 /* Annuler pendant le rangement : la fiche en cours se termine, les suivantes restent dehors. */
 const arrete=()=>{arret=true;$('ix').disabled=true;$('ix').textContent='Arrêt…'};
-$('ix').onclick=()=>enRang?arrete():$('di').close();$('di').oncancel=e=>{if(enRang){e.preventDefault();arrete()}};$('di').onclose=()=>{if(enRang)arret=true;coches.clear();titreO=null;for(const u of apercu.values())URL.revokeObjectURL(u);apercu.clear()};
+$('ix').onclick=()=>enRang?arrete():$('di').close();$('di').oncancel=e=>{if(enRang){e.preventDefault();arrete()}};$('di').onclose=()=>{if(enRang)arret=true;if(TR.size||GUETE)setTimeout(guette,400);coches.clear();titreO=null;for(const u of apercu.values())URL.revokeObjectURL(u);apercu.clear()};
 $('iok').onclick=async()=>{$('iok').disabled=true;
  if(pend[0].edit){const{id,projet,categorie,dossier}=pend[0],titre=pend[0].titre.trim(),f=F.find(f=>f.id===id);if(!titre||!f)return $('di').close();const o={titre,projet,categorie,...(dossier!==undefined&&dossier!==f.dossier?{dossier}:{})},c=segs({...f,...o})[0];if(projet!==f.projet||c!==segs(f)[0])Object.assign(o,net(f,herite(projet,c)));await maj(f,o);$('di').close();return}
  let n=0,depl=0;const tot=pend.length;enRang=true;arret=false;$('il').inert=true;$('iatt').textContent='';
  while(pend.length&&!arret){const p=pend[0];p.titre=p.titre.trim();$('iok').textContent=`Rangement ${n+1} sur ${tot}…`;
   try{if(p.id0&&F.some(f=>f.id===p.id0)){const j=F.find(f=>f.id===p.id0);if(j.dossier!==p.dossier||j.projet!==p.projet){const o={dossier:p.dossier,...net(j,{projet:p.projet,categorie:p.categorie,...herite(p.projet,p.dossier.split('/')[0])})};await db.doc('fiches/'+j.id).update(o);Object.assign(j,o)}depl++;pend.shift();continue}
-   const a=await assets.upload(p.blob),v=await assets.upload(p.vig),j=jumelle(p),{blob,vig,id0,...o}=p;
+   const a=await assets.upload(p.blob),v=await assets.upload(p.vig),j=jumelle(p),{blob,vig,id0,guet,...o}=p;
    const x={...o,pdf:a.id,vignette:v.id,maj:Date.now()};
    if(j){await db.doc('fiches/'+j.id).update(x);nes.add(j.id);const vieux=[j.pdf,j.vignette];Object.assign(j,x);for(const w of vieux)assets.delete(w).catch(()=>{})}
    else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);nes.add(id);await db.doc('fiches/'+id).set({...x,fav:false,note:''});if(!F.some(f=>f.id===id))F.push({id,...x})}
-   n++;pend.shift()}catch(e){toast(`« ${p.titre} » n'a pas été rangée : ${e.message}`);if(!$('di').open){enRang=false;pend=[];tout();return}revue();tout();devant();return}}
+   if(p.guet)TR.delete(p.guet.sha);n++;pend.shift()}catch(e){toast(`« ${p.titre} » n'a pas été rangée : ${e.message}`);if(!$('di').open){enRang=false;pend=[];tout();return}revue();tout();devant();return}}
  const laisse=pend.length;enRang=false;pend=[];$('di').close();tout();toast([laisse&&'Rangement arrêté',n&&pl(n,'fiche')+(n>1?' ajoutées':' ajoutée'),depl&&pl(depl,'fiche')+' déjà là, dans '+(depl>1?'leurs dossiers':'son dossier'),laisse&&pl(laisse,'fiche')+(laisse>1?' laissées':' laissée')+' de côté'].filter(Boolean).join(', '))};
 $('idel').onclick=async()=>{const b=$('idel');if(b.textContent!=='Confirmer la suppression'){b.textContent='Confirmer la suppression';return}
  const f=F.find(x=>x.id===pend[0].id);try{await db.doc('fiches/'+f.id).delete();F=F.filter(x=>x!==f);for(const w of[f.pdf,f.vignette])assets?.delete(w).catch(()=>{});$('di').close();tout();toast('Fiche supprimée')}catch(e){toast('Suppression impossible : '+e.message)}};
