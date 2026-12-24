@@ -287,15 +287,17 @@ async function lire(file){
  const texte=L.map(l=>l.s).join('\n').slice(0,40000);
  // Le bandeau est en capitales espacées : le PDF rend « C U I S I N E », sans vraie séparation entre les mots.
  const mots=pas.split(' '),esp=mots.length>3&&pas.replace(/ /g,'').length/mots.length<2.6,lettres=x=>sans(x).replace(/[^a-z]/g,''),k=(esp?pas.replace(/ /g,''):pas).toLowerCase(),kl=lettres(k);
- const projet=/inform|savoir/.test(kl)?'marcel':/^vins?($|[^a-z])/.test(sans(k))?'marius':/cuisine|patiss|boulang|petitdej|recette/.test(kl)?'maurice':/lexique du métier[\s\S]*sources\s*:/i.test(texte)?'marcel':'maurice';
+ const projet=/inform|savoir|^infos?/.test(kl)?'marcel':/^vins?($|[^a-z])/.test(sans(k))?'marius':/cuisine|patiss|boulang|petitdej|recette|^sauce/.test(kl)?'maurice':/lexique du métier[\s\S]*sources\s*:/i.test(texte)?'marcel':'maurice';
  let c=k.split(esp?/[–—·|-]/:/\s+[–—·|-]\s*|\s*[–—·|]\s+/).filter(x=>x.trim()).pop()?.trim()||'';
  if(k.includes('petit')&&/dej/.test(kl))c='petit-déjeuner';
+ // « SAUCES – ÉMULSIONS FROIDES » : la famille reste écrite dans la catégorie, sinon « Poisson » ou « Tomate » seuls ne diraient plus que c'est une sauce.
+ if(/^sauce/.test(kl)){const f=FAMS.find(x=>x[0].test(kl));c=f?'sauces – '+f[1]:/^sauces?$/.test(kl)?'sauces':'sauces – '+c}
  c=[...F.map(f=>f.categorie),...CATS].find(x=>x&&lettres(x)===lettres(c))||(c&&c[0].toUpperCase()+c.slice(1));
  let ingredients='';const a=L.findIndex(l=>/^ingrédients/i.test(l.s));
  if(projet!=='marius'&&a>=0){const o=[];for(const l of L.slice(a+1)){if(l.h>=L[a].h-.3)break;if(o.length&&PENDANT.test(o.at(-1))){o[o.length-1]+=' '+l.s;continue}/^\d|^[½¼]/.test(l.s)||!o.length?o.push(l.s):/^[A-ZÉÈÀŒ]/.test(l.s)?o.push(l.s):o[o.length-1]+=' '+l.s}ingredients=o.join('\n')}
  // Fiche sans encadré « Ingrédients » (« Poisson et purée », « Sauce vierge »…) : ce sont les encadrés placés avant « Matériel ».
  const mt=L.findIndex(l=>/^matériel/i.test(l.s));if(!ingredients&&projet==='maurice'&&mt>0){const T=L[mt].h-.3,o=[],i0=L.findIndex((l,i)=>i<mt&&l.y>ty2+30&&l.h>=T);if(i0>=0)for(let i=i0;i<mt;i++){const s=L[i].s,ti=L[i].h>=T;if(ti||/^\p{Lu}[^\d]*$/u.test(s)&&/^\d/.test(L[i+1]?.s||'')&&(i===i0+1||L[i-1].h<T))o.push(s+' :');else if(/^[\d½¼\p{Lu}]/u.test(s)||!o.length)o.push(s);else o[o.length-1]+=' '+s}if(o.some(l=>/^\d/.test(l)))ingredients=o.join('\n')}
- const cv=await dessine(p1,420);let pj=projet;if(!/cuisine|patiss|boulang|petitdej|recette|inform|savoir|^infos?|^vins?/.test(kl)){const b=couleurB(cv);if(b){pj=b[0];if(b[1]&&style({projet:'maurice',categorie:c})[3]==='_recettes')c=b[1]}}
+ const cv=await dessine(p1,420);let pj=projet;if(!/cuisine|patiss|boulang|petitdej|recette|inform|savoir|^sauce|^infos?|^vins?/.test(kl)){const b=couleurB(cv);/* La couleur seule ne range jamais dans Vins une fiche dont le bandeau se lit : l'olive et le corail des sauces ressemblent aux vins blancs et rosés. */if(b&&!(b[0]==='marius'&&kl)){pj=b[0];if(b[1]&&style({projet:'maurice',categorie:c})[3]==='_recettes')c=b[1]}}
  const vig=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));
  return{fichier:file.name,blob:new Blob([buf],{type:'application/pdf'}),vig,projet:pj,categorie:c,titre,infos,texte,ingredients,pages:d.numPages}}finally{ferme(d)}}
 /* Dossier proposé : celui qui est ouvert, sinon un dossier existant du même nom que la catégorie. */
@@ -336,6 +338,10 @@ const REPERES=[
 /* Le bandeau, ensuite. Le dossier qui porte ce nom, un proche, ou un nouveau dossier au même endroit que les autres. */
 const PROCHES=[['maurice',/legume/,/vegetal|legumes?$/],['maurice',/petit/,/brunch|petit.dej/],['maurice',/viande|volaille/,/^(les )?(viandes?|volailles?)/],['maurice',/poisson/,/poisson/],['maurice',/base|sauce/,/bases?\b|sauces? et fond/],['marcel',/chimi/,/chimie/],['marcel',/techni/,/technique/],['marcel',/label/,/label/],['marcel',/ustens/,/ustens/]];
 const dernier=d=>sans(d.split('/').pop());
+/* Familles de sauces de Maurice : [bandeau, nom dans la catégorie, dossier existant, nouveau dossier]. Il se crée à côté des autres sauces. */
+const FAMS=[[/emul.*froid/,'émulsions froides',/emulsion\S* froid/,'Sauces émulsionnées froides'],[/emul.*chaud/,'émulsions chaudes',/emulsion\S* chaud/,'Sauces émulsionnées chaudes'],[/blanche/,'blanches',/sauces? .*blanche/,'Sauces blanches'],[/brune/,'brunes',/sauces? .*brune/,'Sauces brunes'],[/poisson/,'poisson',/sauces? .*poisson/,'Sauces pour poisson'],[/tomate/,'tomate',/sauces? .*tomate/,'Sauces tomate']];
+function sauceP(p){const k=sans(p.categorie||'');if(p.projet!=='maurice'||!/^sauces? – /.test(k)||/^(jus|fonds?|demi.glace|glace de|fumet|consomme)\b/.test(sans(p.titre)))return'';const f=FAMS.find(x=>x[0].test(k));if(!f)return'';const l=chemins('maurice').filter(d=>d!==SANSC),x=l.find(d=>f[2].test(dernier(d)));if(x)return x;
+ const h=l.find(d=>/sauces?\b.*\bfonds?\b|^(les |mes )?sauces$/.test(dernier(d)))||l.find(d=>sans(d)==='cuisine');return(h?h+'/':'')+f[3]}
 function repereP(p){const t=sans(p.titre).replace(/^(realiser|faire|preparer|reussir) (un|une|des|le|la|les|l') ?/,''),k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC);for(const[q,c,r,d]of REPERES){if(q!==p.projet||k&&!c.test(k)||!r.test(t))continue;const x=l.find(x=>d.test(dernier(x)));if(x)return x}return''}
 function bandeauP(p){const k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC);if(!k)return'';const n=d=>parmi(range(p.projet),d.split('/')),plein=x=>{if(n(x).some(f=>segs(f).join('/')===x))return x;const o={};for(const f of n(x))o[dos(f)]=(o[dos(f)]||0)+1;return Object.keys(o).sort((a,b)=>o[b]-o[a])[0]||x};
  // Un dossier qui n'a que des sous-dossiers laisse la place au plus rempli d'entre eux.
@@ -344,7 +350,7 @@ function bandeauP(p){const k=sans(p.categorie||''),l=chemins(p.projet).filter(d=
  // Aucun dossier pour ce bandeau : un nouveau, dans « Cuisine » s'il existe (« Cuisine/Viandes », à côté de « Cuisine/Poisson »).
  const h=p.projet==='maurice'&&!/boulang|patiss|charcut/.test(k)&&l.find(d=>sans(d)==='cuisine');return(h?h+'/':'')+p.categorie}
 /* Une place est toujours proposée quand le bandeau est lu : fiche déjà là, dossier ouvert, mots de cuisine, comparaison avec le livre, puis bandeau. */
-const propose=p=>{if(jumelle(p))return dos(jumelle(p));if(!p.guet&&part===p.projet&&chem.length&&chem[0]!==SANSC)return chem.join('/');return repereP(p)||devine(p)||bandeauP(p)};
+const propose=p=>{if(jumelle(p))return dos(jumelle(p));if(!p.guet&&part===p.projet&&chem.length&&chem[0]!==SANSC)return chem.join('/');return sauceP(p)||repereP(p)||devine(p)||bandeauP(p)};
 /* Fiche trouvée : son sous-dossier sur le PC donne la place, précisée si un dossier plus profond convient. */
 const placeT=p=>{if(jumelle(p))return dos(jumelle(p));const c=p.guet.chemin.map(joli).join('/'),x=propose(p);return!c||x.startsWith(c+'/')?x:c};
 /* Couleur du bandeau, quand son texte ne dit rien : la couleur foncée la plus présente en haut de la page, comparée à celles des catégories. */
@@ -450,7 +456,7 @@ $('drl').onsubmit=e=>{e.preventDefault();const f=e.target,n=f.n.value.replace(/\
  range1(arbre(PL.p).find(x=>sans(x)===sans(d))||d)};
 /* ---- fiches trouvées toutes seules, sur PC : TR garde celles qui attendent, par empreinte ---- */
 const TR=new Map;let GUETE=null,remis=new Set,flaire1=false;
-const BANDEAU=/^(boulangerie|patisserie|petit ?-? ?dejeuner|cuisine|recettes?|infos?|savoirs?|vins?)(\s*[–—·|-]\s*\S.*)?$/;
+const BANDEAU=/^(boulangerie|patisserie|petit ?-? ?dejeuner|cuisine|sauces?|recettes?|infos?|savoirs?|vins?)(\s*[–—·|-]\s*\S.*)?$/;
 /* Un PDF de Téléchargements ressemble à une fiche s'il est en A4 debout, court, avec un bandeau en capitales (« CUISINE – POISSON », « PÂTISSERIE », « INFO – CHIMIE »…) au-dessus du titre. */
 async function ressemble(buf){const d=await ouvrir(buf);try{if(d.numPages>4)return false;const v=(await d.getPage(1)).getViewport({scale:1});if(Math.abs(v.width-595)>6||Math.abs(v.height-842)>6)return false;
   const{lig,H}=await extrait(d),L=lig.filter(l=>l.i===1&&l.y<H*.25).map(l=>({...l,s:propre(l.s)})).filter(l=>l.s),mx=Math.max(0,...L.map(l=>l.h)),ty=L.find(l=>l.h>mx-1)?.y??0;
