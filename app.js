@@ -376,8 +376,8 @@ const placeT=p=>{if(jumelle(p))return dos(jumelle(p));const c=p.guet.chemin.map(
 const COULB={_pain:'Boulangerie',_patisserie:'Pâtisserie',_mer:'Poisson',_volaille:'Viandes',_viande:'Viandes',_fromage:'Fromage',_legumes:'Légumes',_matin:'Petit-déjeuner',_base:'Bases'};
 function couleurB(cv){const h=Math.round(cv.height*.13),d=cv.getContext('2d').getImageData(0,0,cv.width,h).data,n={};let tot=0;for(let i=0;i<d.length;i+=16){tot++;if(d[i]+d[i+1]+d[i+2]>420)continue;const k=(d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3);(n[k]??=[0,0,0,0])[0]++;n[k][1]+=d[i];n[k][2]+=d[i+1];n[k][3]+=d[i+2]}
  const m=Object.values(n).sort((a,b)=>b[0]-a[0])[0];if(!m||m[0]/tot<.12)return null;const c=[1,2,3].map(i=>m[i]/m[0]);let r=null,e=26;for(const[p,,st]of STYLES){const v=[1,3,5].map(i=>parseInt(st[0].slice(i,i+2),16)),x=Math.hypot(...v.map((y,i)=>y-c[i]));if(x<e){e=x;r=[p,p==='maurice'?COULB[st[3]]||'':'']}}return r}
-/* La catégorie donne la couleur de la fiche : elle suit la place choisie quand celle-ci a sa propre couleur. */
-const catDe=(q,d,avant)=>{const c=d.split('/'),x=c.findLast(n=>STYLES.some(([p,r])=>p===q&&r.source!=='(?:)'&&r.test(sans(n))));return!x?avant:style({projet:q,categorie:avant})===styleD(q,[x])?avant:x};
+/* La catégorie donne la couleur de la fiche : elle suit le dossier choisi quand son propre nom a une couleur. Un dossier du dessus ne compte que pour une fiche sans catégorie : « Les sauces, fonds et condiments » ne change pas une fiche verte rangée dans « Huiles et condiments ». */
+const catDe=(q,d,avant)=>{const c=d.split('/').slice(avant?-1:0),x=c.findLast(n=>STYLES.some(([p,r])=>p===q&&r.source!=='(?:)'&&r.test(sans(n))));return!x?avant:style({projet:q,categorie:avant})===styleD(q,[x])?avant:x};
 const memes=(a,b)=>{if(a.byteLength!==b.byteLength)return false;a=new Uint8Array(a);b=new Uint8Array(b);return a.every((x,i)=>x===b[i])};
 /* files : fichiers PDF. Pour un dossier entier, chacun porte .chemin, la liste des dossiers qui le contiennent. */
 let nes=new Set,enRang=false,arret=false,enLecture=false;
