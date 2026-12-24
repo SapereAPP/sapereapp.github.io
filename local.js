@@ -5,7 +5,7 @@ window.SAPERE_LIB='lib/';window.SAPERE='web';
  const tous=async n=>{const o={};await tx(n,s=>{const c=s.openCursor();c.onsuccess=()=>{const x=c.result;if(x){o[x.key]=x.value;x.continue()}}},'readonly');return o};
  let L={},suivre=[];const adr={};window.SAPERE_BLOB=id=>adr[id]||'fiches/'+encodeURIComponent(id);
  const garde=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
- async function diffuse(){let mes={},perso={};try{const b=await tous('blobs');for(const k in b)if(k!=='avant')adr[k]??=URL.createObjectURL(b[k]);mes=await tous('fiches');perso=await tous('perso')}catch{}
+ async function diffuse(){let mes={},perso={};try{const b=await tous('blobs');for(const k in b)if(k!=='avant'&&k!=='corbeille')adr[k]??=URL.createObjectURL(b[k]);mes=await tous('fiches');perso=await tous('perso')}catch{}
   const t={};for(const k in L)t[k]={...L[k],...perso[k]};Object.assign(t,mes);suivre.forEach(f=>f({docs:Object.entries(t).map(([id,x])=>({id,data:()=>x}))}))}
  const infos={role:'lecteur',web:1};
  async function sync(){const r=await fetch('livre.json',{cache:'no-cache'});if(!r.ok)throw Error('Le livre ne répond pas pour le moment.');const j=await r.json(),o={};for(const[k,f]of Object.entries(j.fiches||{}))if(NOM(f.pdf))o[k]={...f,partage:1};
@@ -42,6 +42,12 @@ let tour=Promise.resolve();const db={collection:()=>({onSnapshot(f,ko){suivre.pu
   if(a==='restaurer'){if(!ouvert)throw Error('Choisissez d\'abord une sauvegarde.');const s=ouvert;await remets(s);ouvert=null}
   if(a==='revenir'){const b=await avant();if(!b)throw Error('Aucun livre n\'est mis de côté.');await remets(COFFRE.lis(new Uint8Array(await b.arrayBuffer())))}
   return etatC()};
+ /* Corbeille : 30 jours, dans ce navigateur. Les fichiers restent dans blobs jusqu'à l'effacement. */
+ let tourB=Promise.resolve();window.SAPERE_CORBEILLE=(a,x)=>tourB=tourB.catch(()=>{}).then(async()=>{let k,l=await tx('blobs',s=>s.get('corbeille'),'readonly')||[];const ecrit=async n=>{await tx('blobs',s=>s.put(n,'corbeille'));l=n};
+  if(a==='jeter'){k=crypto.randomUUID();await ecrit([{k,id:x.id,genre:x.genre,quand:Date.now(),fiche:x.fiche},...l])}
+  if(a==='retirer')await ecrit(l.filter(y=>y.k!==x.k));
+  const g=l.filter(y=>a!=='vider'&&Date.now()-y.quand<30*864e5);if(g.length<l.length){const parti=l.filter(y=>!g.includes(y));await ecrit(g);const sert=new Set([...Object.values(await tous('fiches')),...g.map(y=>y.fiche)].flatMap(f=>[f.pdf,f.vignette]));for(const n of parti.flatMap(y=>[y.fiche.pdf,y.fiche.vignette]))if(n&&!sert.has(n))await tx('blobs',s=>s.delete(n))}
+  return{k,liste:l}});
  window.SAPERE_PARTAGE=async a=>a==='sync'?sync():infos;
  window.claude={use:async n=>({db,assets,downloads})[n]??null};
  navigator.serviceWorker?.register('sw.js').catch(()=>{});
