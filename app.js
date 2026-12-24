@@ -262,8 +262,9 @@ async function lire(file){
  if(projet!=='marius'&&a>=0){const o=[];for(const l of L.slice(a+1)){if(l.h>=L[a].h-.3)break;if(o.length&&PENDANT.test(o.at(-1))){o[o.length-1]+=' '+l.s;continue}/^\d|^[½¼]/.test(l.s)||!o.length?o.push(l.s):/^[A-ZÉÈÀŒ]/.test(l.s)?o.push(l.s):o[o.length-1]+=' '+l.s}ingredients=o.join('\n')}
  // Fiche sans encadré « Ingrédients » (« Poisson et purée », « Sauce vierge »…) : ce sont les encadrés placés avant « Matériel ».
  const mt=L.findIndex(l=>/^matériel/i.test(l.s));if(!ingredients&&projet==='maurice'&&mt>0){const T=L[mt].h-.3,o=[],i0=L.findIndex((l,i)=>i<mt&&l.y>ty2+30&&l.h>=T);if(i0>=0)for(let i=i0;i<mt;i++){const s=L[i].s,ti=L[i].h>=T;if(ti||/^\p{Lu}[^\d]*$/u.test(s)&&/^\d/.test(L[i+1]?.s||'')&&(i===i0+1||L[i-1].h<T))o.push(s+' :');else if(/^[\d½¼\p{Lu}]/u.test(s)||!o.length)o.push(s);else o[o.length-1]+=' '+s}if(o.some(l=>/^\d/.test(l)))ingredients=o.join('\n')}
- const cv=await dessine(p1,420),vig=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));
- return{fichier:file.name,blob:new Blob([buf],{type:'application/pdf'}),vig,projet,categorie:c,titre,infos,texte,ingredients,pages:d.numPages}}
+ const cv=await dessine(p1,420);let pj=projet;if(!/cuisine|patiss|boulang|petitdej|recette|inform|savoir|^infos?|^vins?/.test(kl)){const b=couleurB(cv);if(b){pj=b[0];if(b[1]&&style({projet:'maurice',categorie:c})[3]==='_recettes')c=b[1]}}
+ const vig=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));
+ return{fichier:file.name,blob:new Blob([buf],{type:'application/pdf'}),vig,projet:pj,categorie:c,titre,infos,texte,ingredients,pages:d.numPages}}
 /* Dossier proposé : celui qui est ouvert, sinon un dossier existant du même nom que la catégorie. */
 const chemins=p=>[...new Set(F.filter(f=>f.projet===p).flatMap(f=>{const s=segs(f);return s.map((_,i)=>s.slice(0,i+1).join('/'))}))].sort((a,b)=>a.localeCompare(b,'fr'));
 /* Une fiche remplacée reste dans son dossier. */
@@ -280,9 +281,43 @@ function devine(p){const L=F.filter(f=>f.projet===p.projet&&dos(f));if(!L.length
   // Un dossier qui ne contient que des sous-dossiers n'est jamais proposé.
   if(nb)R.push([d,(2*q+1.6*v+(memec>2?m/memec:0)+(nomme?1.1:0))*(m||nomme||!k?1:.5)])}
  R.sort((a,b)=>b[1]-a[1]);return R.length&&R[0][1]>=1&&R[0][1]-(R[1]?.[1]||0)>=.3?R[0][0]:''}
-/* En dernier, un dossier existant du nom de la catégorie, ou celui de toutes les fiches de cette catégorie. Sans dossier connu, rien n'est proposé : on demande. */
-const propose=p=>{if(jumelle(p))return dos(jumelle(p));if(!p.guet&&part===p.projet&&chem.length&&chem[0]!==SANSC)return chem.join('/');const v=devine(p);if(v)return v;const k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC),n=l.find(d=>sans(d.split('/').pop())===k&&F.some(f=>f.projet===p.projet&&segs(f).join('/')===d));if(n)return n;
- const g=k?[...new Set(F.filter(f=>f.projet===p.projet&&sans(f.categorie||'')===k&&dos(f)).map(dos))]:[];return g.length===1?g[0]:k&&(!l.length||p.projet==='marius')?p.categorie:''};
+/* Mots de cuisine : [partie, catégories, début du titre, dossier]. Lus sans accents, avant toute comparaison ; ils ne servent que si le dossier existe. */
+const REPERES=[
+['maurice',/base|legume|viande|sauce|poisson|fromage|oeuf/,/^(sauces? )?(hollandaise|bearnaise|choron|foyot|maltaise|mousseline|beurre (blanc|nantais|rouge)|sabayon sale)/,/emulsion\S* chaud/],
+['maurice',/base|legume|viande|sauce|poisson|oeuf/,/^(sauces? )?(mayonnaise|vinaigrette|aioli|rouille|tartare|remoulade|gribiche|cocktail|cesar|andalouse|ravigote|vierge|pesto)/,/emulsion\S* froid/],
+['maurice',/./,/^(huile|pickles|condiment|vinaigre|chutney|moutarde|ketchup|beurre (aromatise|compose|maitre))/,/huile|condiment/],
+['maurice',/base|viande|volaille|sauce|poisson/,/^(jus|fonds?|demi.glace|glace de|bouillon|fumet|consomme)\b/,/\bjus\b|\bfonds? de/],
+['maurice',/base|sauce/,/./,/bases? et technique/],
+['maurice',/legume|base|fromage/,/pommes? de terre|^pommes (anna|dauphine|duchesse|darphin|boulangere|pont|sautees|noisette|paille|allumette|fondantes)|^(frites|gratin dauphinois|aligot|rosti|gnocchi|truffade|tartiflette|ecrase de)/,/pommes? de terre/],
+['maurice',/./,/^risotto/,/risotto/],
+['maurice',/patiss|dessert/,/^(creme|ganache|chantilly|curd|namelaka|diplomate|mousseline|cremeux)/,/cremes?$/],
+['maurice',/patiss|dessert|boulang/,/^pates? (?!a pate|de fruit)|^feuilletage|^pate a (?!pate|tartiner)/,/^les pates$/],
+['maurice',/./,/^pates? a pate|^pate en croute(?! de)/,/pates en croute/],
+['maurice',/viande|volaille|charcut/,/^(pates? en croute de|farce|terrine)/,/farce/],
+['maurice',/viande|volaille|charcut/,/^(ballottine|galantine|rillettes|saucisse|saucisson|boudin|jambon|foie gras|andouill|mousse de foie|pate |lard|pancetta)/,/charcut/],
+['maurice',/./,/^(muesli|granola|pancake|porridge|gaufre|oeufs? benedicte|scone|smoothie)/,/brunch|petit.dej/],
+['maurice',/legume|base|fromage|poisson/,/^(tuile|chips|cracker|crumble|dentelle)/,/decoration sal/],
+['marcel',/./,/^(la |le |les |l')?(decoupe|taille|decoupage|desoss|habill|levee?|lever|brid|affut|aiguis|gestes?|technique)/,/technique/],
+['marcel',/./,/^(la |le |les |l')?(reaction|emulsion|gelific|coagul|caramelis|point de fumee|osmose|ferment|denatur|equilibre|oxydation|texturant|ph )/,/chimie/],
+['marcel',/chimi|produit/,/^(la |le |les |l'|un |une )?(oeuf|lait|farine|beurre|sucre|sel|miel|huile|creme|fromage|riz|cacao|chocolat|vanille|epice|gelatine|levure|viande|poisson|legume|pomme)/,/produit/]];
+/* Le bandeau, ensuite. Le dossier qui porte ce nom, un proche, ou un nouveau dossier au même endroit que les autres. */
+const PROCHES=[['maurice',/legume/,/vegetal|legumes?$/],['maurice',/petit/,/brunch|petit.dej/],['maurice',/viande|volaille/,/^(les )?(viandes?|volailles?)/],['maurice',/poisson/,/poisson/],['maurice',/base|sauce/,/bases?\b|sauces? et fond/],['marcel',/chimi/,/chimie/],['marcel',/techni/,/technique/],['marcel',/label/,/label/],['marcel',/ustens/,/ustens/]];
+const dernier=d=>sans(d.split('/').pop());
+function repereP(p){const t=sans(p.titre).replace(/^(realiser|faire|preparer|reussir) (un|une|des|le|la|les|l') ?/,''),k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC);for(const[q,c,r,d]of REPERES){if(q!==p.projet||k&&!c.test(k)||!r.test(t))continue;const x=l.find(x=>d.test(dernier(x)));if(x)return x}return''}
+function bandeauP(p){const k=sans(p.categorie||''),l=chemins(p.projet).filter(d=>d!==SANSC);if(!k)return'';const n=d=>parmi(range(p.projet),d.split('/')),plein=x=>{if(n(x).some(f=>segs(f).join('/')===x))return x;const o={};for(const f of n(x))o[dos(f)]=(o[dos(f)]||0)+1;return Object.keys(o).sort((a,b)=>o[b]-o[a])[0]||x};
+ // Un dossier qui n'a que des sous-dossiers laisse la place au plus rempli d'entre eux.
+ const x=l.find(d=>dernier(d)===k);if(x)return plein(x);
+ for(const[q,c,d]of PROCHES)if(q===p.projet&&c.test(k)){const m=l.filter(x=>d.test(dernier(x)));if(m.length)return plein(m[0])}
+ // Aucun dossier pour ce bandeau : un nouveau, dans « Cuisine » s'il existe (« Cuisine/Viandes », à côté de « Cuisine/Poisson »).
+ const h=p.projet==='maurice'&&!/boulang|patiss|charcut/.test(k)&&l.find(d=>sans(d)==='cuisine');return(h?h+'/':'')+p.categorie}
+/* Une place est toujours proposée quand le bandeau est lu : fiche déjà là, dossier ouvert, mots de cuisine, comparaison avec le livre, puis bandeau. */
+const propose=p=>{if(jumelle(p))return dos(jumelle(p));if(!p.guet&&part===p.projet&&chem.length&&chem[0]!==SANSC)return chem.join('/');return repereP(p)||devine(p)||bandeauP(p)};
+/* Fiche trouvée : son sous-dossier sur le PC donne la place, précisée si un dossier plus profond convient. */
+const placeT=p=>{if(jumelle(p))return dos(jumelle(p));const c=p.guet.chemin.map(joli).join('/'),x=propose(p);return!c||x.startsWith(c+'/')?x:c};
+/* Couleur du bandeau, quand son texte ne dit rien : la couleur foncée la plus présente en haut de la page, comparée à celles des catégories. */
+const COULB={_pain:'Boulangerie',_patisserie:'Pâtisserie',_mer:'Poisson',_volaille:'Viandes',_viande:'Viandes',_fromage:'Fromage',_legumes:'Légumes',_matin:'Petit-déjeuner',_base:'Bases'};
+function couleurB(cv){const h=Math.round(cv.height*.13),d=cv.getContext('2d').getImageData(0,0,cv.width,h).data,n={};let tot=0;for(let i=0;i<d.length;i+=16){tot++;if(d[i]+d[i+1]+d[i+2]>420)continue;const k=(d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3);(n[k]??=[0,0,0,0])[0]++;n[k][1]+=d[i];n[k][2]+=d[i+1];n[k][3]+=d[i+2]}
+ const m=Object.values(n).sort((a,b)=>b[0]-a[0])[0];if(!m||m[0]/tot<.12)return null;const c=[1,2,3].map(i=>m[i]/m[0]);let r=null,e=26;for(const[p,,st]of STYLES){const v=[1,3,5].map(i=>parseInt(st[0].slice(i,i+2),16)),x=Math.hypot(...v.map((y,i)=>y-c[i]));if(x<e){e=x;r=[p,p==='maurice'?COULB[st[3]]||'':'']}}return r}
 /* La catégorie donne la couleur de la fiche : elle suit la place choisie quand celle-ci a sa propre couleur. */
 const catDe=(q,d,avant)=>{const c=d.split('/'),x=c.findLast(n=>STYLES.some(([p,r])=>p===q&&r.source!=='(?:)'&&r.test(sans(n))));return!x?avant:style({projet:q,categorie:avant})===styleD(q,[x])?avant:x};
 const memes=(a,b)=>{if(a.byteLength!==b.byteLength)return false;a=new Uint8Array(a);b=new Uint8Array(b);return a.every((x,i)=>x===b[i])};
@@ -303,7 +338,7 @@ async function importer(files,lot){
 /* Fiche du livre remplacée par p. Une fiche déjà écrite par le même ajout (nes) n'est jamais remplacée : deux PDF différents de même titre sont gardés tous les deux. */
 const jumelle=(p,pris=nes)=>p.edit?null:F.find(f=>f.id===p.id0)||F.find(f=>!pris.has(f.id)&&!f.partage&&f.projet===p.projet&&sans(f.titre)===sans(p.titre));
 const cibles=()=>{const pris=new Set(nes),m=new Map;for(const p of pend){const j=jumelle(p,pris);if(j)pris.add(j.id);m.set(p,j)}return m};
-const cleT=p=>p.projet+'/'+sans(p.titre).trim(),remarques=()=>{const m=cibles(),n={};for(const p of pend)n[cleT(p)]=(n[cleT(p)]||0)+1;return pend.map(p=>!p.titre.trim()?'Donnez un titre à cette fiche.':m.get(p)?'Remplace la version déjà rangée. Le favori et les notes sont conservés.':!p.edit&&n[cleT(p)]>1?'Même titre qu\'une autre fiche de cet ajout : les deux seront gardées.':'')};
+const cleT=p=>p.projet+'/'+sans(p.titre).trim(),remarques=()=>{const m=cibles(),n={};for(const p of pend)n[cleT(p)]=(n[cleT(p)]||0)+1;return pend.map(p=>!p.titre.trim()?'Donnez un titre à cette fiche.':m.get(p)?'Remplace la version déjà rangée. Le favori et les notes sont conservés.':!p.edit&&n[cleT(p)]>1?'Même titre qu\'une autre fiche de cet ajout : les deux seront gardées.':!p.edit&&p.dossier&&F.length&&!chemins(p.projet).includes(p.dossier)?'Nouveau dossier : il sera créé.':'')};
 const OKS='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>',BASS='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 let enLot=false,coches=new Set,titreO=null;const apercu=new Map,vigne=p=>p.vig?apercu.get(p)??(apercu.set(p,URL.createObjectURL(p.vig)),apercu.get(p)):p.vignette?url(p.vignette):'';
 const ou=p=>p.edit?dos(p):p.dossier||'';
@@ -372,7 +407,7 @@ async function guette(){if(!window.SAPERE_GUET||flaire1||enRang||enLecture||!db)
    x.guet=t;if(ancienne(x)){await window.SAPERE_GUET('vus',{[t.sha]:'vieux'});continue}
    TR.set(t.sha,x);encartT();await new Promise(r=>setTimeout(r,30))}}catch{}finally{flaire1=false;encartT()}}
 function ecarte(p){window.SAPERE_GUET('vus',{[p.guet.sha]:'ecarte'}).catch(e=>toast(e.message));TR.delete(p.guet.sha);pend=pend.filter(x=>x!==p);coches.delete(p);if(titreO===p)titreO=null;encartT();if(pend.length)revue();else $('di').close();toast(`« ${p.titre} » est laissée de côté. « Ajouter » permet de la reprendre.`)}
-$('nvo').onclick=()=>{if(enRang||enLecture)return toast('Un ajout est déjà en cours. Attendez qu\'il se termine.');nes=new Set;pend=trouvees().map(t=>({...t}));for(const p of pend)p.dossier=jumelle(p)?dos(jumelle(p)):p.guet.chemin.length?p.guet.chemin.map(joli).join('/'):propose(p);if(pend.length)revue(false)};
+$('nvo').onclick=()=>{if(enRang||enLecture)return toast('Un ajout est déjà en cours. Attendez qu\'il se termine.');nes=new Set;pend=trouvees().map(t=>({...t}));for(const p of pend)p.dossier=placeT(p);if(pend.length)revue(false)};
 $('nvp').onclick=()=>{for(const h of TR.keys())remis.add(h);encartT();toast('Elles seront proposées à la prochaine ouverture de Sapere.')};
 /* Fenêtre « Dossiers surveillés » */
 function dossiersT(){$('da3').hidden=!GUETE;if(!GUETE)return;$('dgl').innerHTML=GUETE.dossiers.map((d,i)=>`<div class="li9">${pic(d.genre==='tele'?'_maj':/inform/i.test(d.nom)?'_savoirs':/somm?el|vin/i.test(d.nom)?'_vins':'_recettes')}<span><b>${esc(d.nom)}</b><small>${d.absent?'Introuvable pour le moment':d.genre==='tele'?'Seulement les PDF qui ressemblent à une fiche':d.fiches?(d.genre==='bureau'?'Sur le bureau, sous':'Sous')+'-dossiers compris':'Les PDF qui ressemblent à une fiche, sous-dossiers compris'}</small></span><button class="sw" role="switch" aria-checked="${d.actif}" data-i="${i}" aria-label="Surveiller ${esc(d.nom)}"><i></i></button></div>`).join('')}
