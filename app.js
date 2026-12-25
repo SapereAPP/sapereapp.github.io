@@ -40,7 +40,7 @@ function decor(){peint(document.body,ici==='saisons'?sais(mois).slice(1):RUB[ici
 /* L'adresse porte aussi la partie et le dossier ouverts (#livre/maurice/Pâtisserie/Les crèmes) : le bouton Retour marche. */
 const adresse=(p,c=[])=>'#livre'+[p,...c].filter(Boolean).map(x=>'/'+encodeURIComponent(x)).join('');
 function route(){let s;try{s=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{s=[]}ici=['livre','favoris','saisons','outils'].find(x=>x===s[0])||'livre';part=ici==='livre'&&Object.hasOwn(PARTS,s[1]||'')?s[1]:'';chem=part?s.slice(2).filter(Boolean):[];sel.clear();neuf=null;if(ici!=='livre')org=false;else if(!chem.length)acc=adresse(part);const v=ici==='favoris'?'livre':ici;fav=ici==='favoris';A('section[id^=v-]').forEach(s=>s.hidden=s.id!=='v-'+v);if(ici==='outils')outil({quantites:'q',minuteur:'m',cuissons:'t',temperatures:'t'}[s[1]]||ls.get('outil','q'));A('aside nav a').forEach(a=>a.hash==='#'+ici||ici==='outils'&&a.dataset.o===ls.get('outil','q')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));decor()}
-addEventListener('hashchange',()=>{for(const i of['dalg','dv','dp','dq','ds','da','dm','dk','cb'])if($(i).open)$(i).close();const av=ici==='livre'&&(chem.length?2:1);route();const ap=ici==='livre'&&(chem.length?2:1);cat='';if(av!==1||ap!==1)$('q').value='';livre();scrollTo(0,av===2&&ap===1?posAcc:0)});route();
+addEventListener('hashchange',()=>{for(const i of['dalg','dv','dp','dq','ds','da','dm','dk','cb'])if($(i).open)$(i).close();const av=ici==='livre'&&(chem.length?2:1);route();const ap=ici==='livre'&&(chem.length?2:1);cat='';if(av!==1||ap!==1)$('q').value='';if(ici==='saisons'&&vieuxS)saisons();livre();scrollTo(0,av===2&&ap===1?posAcc:0)});route();
 
 /* ---- livre ---- */
 /* Dossier d'une fiche, sous la forme « Cuisine/Poisson ». Une fiche rangée avant la 1.6 prend sa catégorie. */
@@ -53,8 +53,9 @@ const joli=s=>NOMS[sans(s).trim()]||(s===s.toUpperCase()?s[0]+s.slice(1).toLower
 const styleD=(p,c)=>{for(let i=c.length;i--;){const x=STYLES.find(([q,r])=>q===p&&r.source!=='(?:)'&&r.test(sans(c[i])));if(x)return x[2]}return style({projet:p,categorie:''})};
 const tri=(a,b)=>(a.ordre??1e6)-(b.ordre??1e6)||dos(a).localeCompare(dos(b),'fr')||a.titre.localeCompare(b.titre,'fr');
 /* Une collection est le premier niveau de dossier. Sans changer le format du livre, ses fiches portent son rang (rang) et sa couleur (coul), tous deux facultatifs. */
-const rangs=p=>{const m={};for(const f of F)if(f.projet===p&&Number.isFinite(f.rang)){const k=segs(f)[0];m[k]=Math.min(m[k]??1e6,f.rang)}return m};
-const range=p=>{const m=rangs(p),n=Object.keys(m).length,r=f=>m[segs(f)[0]]??1e6;return F.filter(f=>f.projet===p).sort((a,b)=>n&&(r(a)-r(b)||segs(a)[0].localeCompare(segs(b)[0],'fr'))||tri(a,b))};
+let MEMO=null;const memo=(k,f)=>MEMO?MEMO.has(k)?MEMO.get(k):(MEMO.set(k,f()),MEMO.get(k)):f();
+const rangs=p=>memo('r'+p,()=>rangs1(p)),rangs1=p=>{const m={};for(const f of F)if(f.projet===p&&Number.isFinite(f.rang)){const k=segs(f)[0];m[k]=Math.min(m[k]??1e6,f.rang)}return m};
+const range=p=>memo('g'+p,()=>range0(p)).slice(),range0=p=>{const m=rangs(p),n=Object.keys(m).length,r=f=>m[segs(f)[0]]??1e6;return F.filter(f=>f.projet===p).sort((a,b)=>n&&(r(a)-r(b)||segs(a)[0].localeCompare(segs(b)[0],'fr'))||tri(a,b))};
 const COULC={brun:['Brun','#5b3a1e','#c8863a','#fbf5ea'],orange:['Orange','#9a4a12','#e0843a','#fdf2e8'],jaune:['Jaune','#9a7000','#f2c230','#fff8e1'],vert:['Vert','#2f5d3a','#6aa84f','#f1f7ec'],canard:['Bleu canard','#1f5f66','#4aa8a0','#e9f4f2'],bleu:['Bleu','#1d5a85','#4aa3d8','#edf6fb'],rose:['Rose','#8c2f55','#e0709a','#fdf0f4'],rouge:['Rouge','#8e1b1b','#d94a4a','#fbeeee'],bordeaux:['Bordeaux','#5a1220','#a63d50','#f8edef'],gris:['Gris','#3a3631','#a89f8e','#f6f5f2']};
 /* Pictogramme choisi pour un dossier : chaque fiche porte, dans pics, celui de chaque niveau de son dossier (« _pain//_mer »). Facultatif, comme la couleur. */
 const picoD=(p,ch)=>{const n=ch.length-1;for(const f of F){if(!f.pics||f.projet!==p)continue;const k=String(f.pics).split('/')[n];if(!k||!Object.hasOwn(PIC,k))continue;const s=segs(f);if(ch.every((x,i)=>s[i]===x))return k}return''};
@@ -75,7 +76,7 @@ const nomP=(p,ch)=>{if(p==='marius')return'';const n=ch.at(-1)||'',s=sans(n),b=n
 const choisiP=(p,ch,s)=>{const k=picoD(p,ch)||nomP(p,ch);return k?[s[0],s[1],s[2],k,s[4],1]:s};
 const styleC=(p,nom,l)=>{const s=styleD(p,[nom]),k=l.find(f=>Object.hasOwn(COULC,f.coul||''))?.coul,t=COULC[k];return choisiP(p,[nom],t?[t[1],t[2],t[3],s[3],k]:s)},picC=s=>(s[4]||s[5])&&!GRISP.test(s[3])?pic(s[3]).replace(/--c:[^"]*/,'--c:'+s[0]):pic(s[3]);
 /* Un sous-dossier prend la couleur de son propre nom s'il en a une (Poisson, bleu), sinon celle de sa collection. */
-const styleS=(p,ch)=>{for(let i=ch.length;--i;){const x=STYLES.find(([q,r])=>q===p&&r.source!=='(?:)'&&r.test(sans(ch[i])));if(x)return choisiP(p,ch,x[2])}const c=styleC(p,ch[0],parmi(range(p),[ch[0]]));return ch.length>1?choisiP(p,ch,c):c};
+const styleS=(p,ch)=>memo('s'+p+'/'+ch.join('/'),()=>styleS1(p,ch)),styleS1=(p,ch)=>{for(let i=ch.length;--i;){const x=STYLES.find(([q,r])=>q===p&&r.source!=='(?:)'&&r.test(sans(ch[i])));if(x)return choisiP(p,ch,x[2])}const c=styleC(p,ch[0],parmi(range(p),[ch[0]]));return ch.length>1?choisiP(p,ch,c):c};
 /* Pictogramme d'une fiche : celui de son dossier, choisi à la main ou posé d'après le nom. Sans dossier, ou si le dossier n'a que le pictogramme général de sa partie, celui de la catégorie. */
 const picF=f=>{const c=style(f)[3];if(!f.dossier||!PARTS[f.projet])return c;const k=styleS(f.projet,segs(f))[3];return/^_(recettes|savoirs|vins)$/.test(k)?c:k};
 const collections=p=>{const g=new Map,m=rangs(p);for(const f of range(p)){const k=segs(f)[0];(g.get(k)||g.set(k,[]).get(k)).push(f)}return[...g].map(([nom,l])=>({p,nom,l,st:styleC(p,nom,l),moi:l.every(f=>!f.partage)})).sort((a,b)=>(m[a.nom]??1e6)-(m[b.nom]??1e6)||a.nom.localeCompare(b.nom,'fr'))};
@@ -100,13 +101,16 @@ const radical=m=>m.replace(/(eau|eu|al)x$/,'$1').replace(/^(.{4,})s$/,'$1'),echa
 /* Met en valeur les mots trouvés, accents compris : z donne, pour chaque lettre sans accent, sa place dans le texte. */
 function marque(t,Q){let n='',z=[];[...t].reduce((i,c)=>{const x=sans(c);n+=x;for(let k=0;k<x.length;k++)z.push(i);return i+c.length},0);z.push(t.length);const on=new Set;for(const q of Q)for(const m of n.matchAll(new RegExp(q.source,'g'))){const d=m.index+(m[1]||'').length,e=m.index+m[0].length;for(let i=z[d];i<z[e];i++)on.add(i)}
  let o='',d=false;for(let i=0;i<t.length;i++){if(on.has(i)!==d){d=!d;o+=d?'<mark>':'</mark>'}o+=esc(t[i])}return o+(d?'</mark>':'')}
-function cherche(base,mots){const D=f=>[f.titre,f.categorie+' '+dos(f),f.ingredients||'',f.note||'',(f.infos||'')+'\n'+(f.texte||'')],essai=Q=>{const G=[[],[],[],[],[]];for(const f of base){const T=D(f).map(x=>sans(x)),tous=x=>Q.every(q=>q.test(x));if(!tous(T.join(' \n ')))continue;
+const NETS=new Map,netT=(i,t)=>{const x=NETS.get(i);if(x?.t===t)return x.n;const n=sans(t);NETS.set(i,{t,n});return n};
+function cherche(base,mots){const D=f=>[f.titre,f.categorie+' '+dos(f),f.ingredients||'',f.note||'',(f.infos||'')+'\n'+(f.texte||'')],essai=Q=>{const G=[[],[],[],[],[]];for(const f of base){const T=D(f).map((x,i)=>netT(f.id+i,x)),tous=x=>Q.every(q=>q.test(x));if(!tous(T.join(' \n ')))continue;
    const g=tous(T[0])?0:tous(T[0]+' '+T[1])?1:tous(T[0]+' '+T[2])?2:T[3]&&Q.some(q=>q.test(T[3]))?3:4,i=g?0:T[0].search(Q[0]),ligne=()=>{const s=(g===2?D(f)[2]:g===3?D(f)[3]:D(f)[4]).split('\n');return s.find(l=>tous(sans(l)))||s.find(l=>Q.some(q=>q.test(sans(l))))||''};G[g].push({f,i,s:g<2?clair(dos(f)):ligne().trim()})}
   G[0].sort((a,b)=>a.i-b.i);return G};
  const mm=mots.map(radical);let Q=mm.map(m=>new RegExp('(^|[^a-z0-9])'+echap(m))),G=essai(Q);if(!G.some(g=>g.length)){Q=mm.map(m=>new RegExp('()'+echap(m)));G=essai(Q)}
  return{Q,G,l:G.flat().map(x=>x.f)}}
 const bout=(s,Q)=>{if(s.length<=110)return s;const n=sans(s),i=Math.max(0,Math.min(...Q.map(q=>{const k=n.search(q);return k<0?1e6:k}))-35);return(i?'…':'')+s.slice(i,i+105).trim()+(i+105<s.length?'…':'')};
-function livre(){
+/* Le temps d'un dessin, rien ne change dans le livre : ce qui est calculé une fois sert pour toutes les cartes. */
+function livre(){MEMO=new Map;try{livre1()}finally{MEMO=null}}
+function livre1(){
  if(tire)return;queueMicrotask(encartT);
  const favs=F.filter(f=>f.fav).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
  $('n-l').textContent=F.length||'';$('n-f').textContent=favs.length||'';
@@ -157,10 +161,10 @@ $('grid').onclick=e=>{if(e.target.closest('.neuf'))return sousD();const b=e.targ
 
 /* ---- réorganiser ---- */
 /* Plusieurs fiches changent d'un coup : l'écran change tout de suite, les écritures suivent une par une. En cas d'échec, ce qui n'est pas écrit revient comme avant. */
-let gel=0,dern=null,suite=Promise.resolve();
+let gel=0,dern=null,suite=Promise.resolve();const ENVOI=new Set;
 const uneFois=s=>String(s??'').replace(/^(.{10,}) \1$/,'$1');
 /* Une entrée sans titre ou sans partie n'est pas une fiche : elle ne doit pas empêcher le livre de s'ouvrir. */
-function recu(s){if(gel){dern=s;return}const o=cur?.id;F=s.docs.map(x=>({...x.data(),id:x.id})).filter(f=>typeof f.titre==='string'&&Object.hasOwn(PARTS,f.projet));for(const f of F)if(f.infos)f.infos=uneFois(f.infos);
+function recu(s){if(gel){dern=s;return}const o=cur?.id;F=s.docs.map(x=>({...x.data(),id:x.id})).filter(f=>typeof f.titre==='string'&&Object.hasOwn(PARTS,f.projet));for(const f of F)if(f.infos)f.infos=uneFois(f.infos);for(const e of ENVOI){const f=F.find(f=>f.id===e.id);if(f)Object.assign(f,e.o)}
  // La fiche ouverte vient d'être retirée du livre : elle se ferme, sauf en pleine cuisine.
  if(o){const n=F.find(f=>f.id===o);if(n)cur=n;else if($('dv').open&&!$('dc').open){const t=cur.titre;noter();cur=null;$('dv').close();toast(`« ${t} » n'est plus dans le livre.`)}}tout()}
 function applique(L,dit){L=L.map(([f,o])=>[f.id,net(f,o)]).filter(([,o])=>Object.keys(o).length);const av=L.map(([id,o])=>{const f=F.find(f=>f.id===id),a=Object.fromEntries(Object.keys(o).map(k=>[k,f[k]]));Object.assign(f,o);return a});
@@ -242,7 +246,7 @@ async function voir(id){const f=F.find(x=>x.id===id);if(!f)return;noter();cur=f;
  let d;try{d=await ouvrir(await octets(f));const cs=[];for(let i=1;i<=d.numPages;i++)cs.push(await dessine(await d.getPage(i),Math.min(1800,Math.max(1200,900*devicePixelRatio))));if(cur?.id===id){$('pages').replaceChildren(...cs);cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label',f.titre+', page '+(i+1))})}
   if(f.projet==='maurice'){const R=await lisEtapes(f,d).catch(()=>null);if(cur?.id===id)boutons(f,R)}}
  catch(e){if(cur?.id===id){$('vcu').hidden=true;$('pages').textContent='La fiche ne s\'affiche pas : '+e.message}}finally{ferme(d)}}
-const maj=(f,o)=>encours=(async()=>{const av=Object.fromEntries(Object.keys(o).map(k=>[k,f[k]]));Object.assign(f,o);livre();sommaire();try{await db.doc('fiches/'+f.id).update(o)}catch(e){for(const g of new Set([f,F.find(x=>x.id===f.id)]))if(g)for(const k in o)if(g[k]===o[k])g[k]=av[k];livre();if(cur?.id===f.id){$('vf').textContent=cur.fav?'Retirer des favoris':'Mettre en favori';$('vq').textContent=cur.prive?'Partager cette fiche':'Ne pas partager';allergenes(cur)}toast('Modification non enregistrée : '+e.message)}})();
+const maj=(f,o)=>encours=(async()=>{const av=Object.fromEntries(Object.keys(o).map(k=>[k,f[k]]));Object.assign(f,o);const en={id:f.id,o};ENVOI.add(en);livre();sommaire();try{await db.doc('fiches/'+f.id).update(o);ENVOI.delete(en)}catch(e){ENVOI.delete(en);for(const g of new Set([f,F.find(x=>x.id===f.id)]))if(g)for(const k in o)if(g[k]===o[k])g[k]=av[k];livre();if(cur?.id===f.id){$('vf').textContent=cur.fav?'Retirer des favoris':'Mettre en favori';$('vq').textContent=cur.prive?'Partager cette fiche':'Ne pas partager';allergenes(cur)}toast('Modification non enregistrée : '+e.message)}})();
 $('vx').onclick=()=>$('dv').close();
 const pas=d=>{const i=vue.indexOf(cur?.id)+d;if(cur&&vue[i])voir(vue[i])};$('vp').onclick=()=>pas(-1);$('vs').onclick=()=>pas(1);
 $('dv').onkeydown=e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')pas(-1);if(e.key==='ArrowRight')pas(1)};
@@ -256,9 +260,9 @@ $('ve').onclick=()=>{const f=cur;$('dv').close();pend=[{...f,edit:true}];revue()
 /* Les 14 allergènes de l'annexe II du règlement (UE) n° 1169/2011. Sapere les cherche dans la liste d'ingrédients de la fiche.
    Champ facultatif alg d'une fiche, posé quand l'auteur vérifie : o, présents ; n, écartés. Un allergène repéré qui n'est ni dans l'un ni dans l'autre est à vérifier. */
 const ALG=[['gluten','Gluten',/\bfarines?\b(?! (?:de|d')\s?(?:riz|mais|sarrasin|pois|lentilles?|chataignes?|coco|soja|manioc|teff|millet))|\b(?:ble|seigle|orge|avoine|epeautre|petit epeautre|kamut|boulgour|couscous|chapelure|panko|malt|levain|bieres?|brioches?|biscuits?|speculoos|baguettes?|spaghettis?|tagliatelles?|macaronis?|lasagnes?|seitan|vermicelles?)\b|\bpains?\b|(?<!sucre )\bsemoule\b(?! de mais)|\bpates? (?:brisee|sablee|sucree|feuilletee|filo|phyllo|a choux?|a pate|a pain|a pizza|fraiches|seches)|\ben croute\b/],
-['crustaces','Crustacés',/\b(?:crustaces?|crevettes?|gambas|homards?|langoustes?|langoustines?|crabes?|tourteaux?|ecrevisses?|araignees? de mer|etrilles?|bisque)\b/],
+['crustaces','Crustacés',/\b(?:crustaces?|carapaces?|crevettes?|gambas|homards?|langoustes?|langoustines?|crabes?|tourteaux?|ecrevisses?|araignees? de mer|etrilles?|bisque)\b/],
 ['oeufs','Œufs',/\b(?:oeufs?|ovoproduits?|mayonnaise|meringues?)\b/],
-['poissons','Poissons',/\b(?:poissons?|saumon|truite|cabillaud|morue|merlu|merlan|colin|lieu (?:noir|jaune)|bar|loup de mer|daurades?|dorades?|soles meuniere|filets? de sole|turbot|barbue|lotte|baudroie|thon|sardines?|maquereaux?|anchois|harengs?|haddock|eglefin|rougets?|espadon|raie|sandre|brochet|saint-pierre|limande|carrelet|congre|nuoc-?mam|worcestershire|surimi|tarama)\b/],
+['poissons','Poissons',/\b(?:poissons?|saumon|truite|cabillaud|morue|merlu|merlan|colin|lieu (?:noir|jaune)|bar|loup de mer|daurades?|dorades?|soles meuniere|filets? de sole|turbot|barbue|lotte|baudroie|thon|sardines?|maquereaux?|anchois|harengs?|haddock|eglefin|rougets?|espadon|raie|sandre|brochet|saint-pierre|limande|carrelet|congre|nuoc-?mam|worcestershire|sauce anglaise|surimi|tarama)\b/],
 ['arachides','Arachides',/\b(?:arachides?|cacahuetes?)\b/],
 ['soja','Soja',/\b(?:soja|tofu|miso|edamames?|tamari|shoyu|tempeh)\b/],
 ['lait','Lait',/\blaits?\b(?! (?:de|d')\s?(?:coco|amandes?|soja|avoine|riz|noisettes?))|\bbeurres?\b(?! (?:de|d')\s?(?:cacao|cacahuetes?|arachides?))|\bcremes?\b(?! (?:de|d')\s?(?:marrons?|cassis|coco|soja|riz|avoine|tartre))|\b(?:fromages?|parmesan|chevre|gruyere|comte|beaufort|emmental|mozzarella|mascarpone|ricotta|roquefort|bleu d'auvergne|cheddar|feta|pecorino|cantal|reblochon|camembert|brie|cream cheese|yaourts?|yogourts?|babeurre|lactose|faisselle|petit-suisse|ghee)\b/],
@@ -558,7 +562,7 @@ function tourne(n,saison){const r=$('mois');
  r.querySelector('.fl path').style.fill=TEINTES[sais(mois)[0]][1];r.querySelector('.fl text').textContent=maj1(MO[mois-1]);{const c=r.querySelector('.ce');c.innerHTML=`<g class="lis">${PIC[saison]}</g>`+PIC[saison];c.style.setProperty('--c',trait(saison))}r.querySelector('.nb').textContent=pl(n,'produit');
  r.setAttribute('aria-valuenow',mois);r.setAttribute('aria-valuetext',MO[mois-1]+', '+pl(n,'produit'))}
 const choisis=m=>{m=(m+11)%12+1;if(m!==mois){mois=m;saisons()}};
-function saisons(){
+let vieuxS=true;function saisons(){vieuxS=false;
  const q=sans($('qp').value.trim()),ok=p=>(!fam||p.f===fam)&&(!q||sans(p.n+' '+(p.x||'')).includes(q)),an=affi==='annee',s=sais(mois);
  const S=PRODUITS.filter(p=>p.m.includes(mois)),deb=p=>!p.m.includes(prec(mois)),fin=p=>!p.m.includes(suit(mois)),nom=l=>l.slice(0,6).map(p=>court(p).toLowerCase()).join(', ');
  const D=S.filter(p=>(fam||'lf').includes(p.f)&&deb(p)),Z=S.filter(p=>(fam||'lf').includes(p.f)&&fin(p));
@@ -571,7 +575,7 @@ function saisons(){
  const G=Object.entries(FAM).map(([k,v])=>[v,(an?PRODUITS:q?PRODUITS:S).filter(p=>p.f===k&&ok(p)).sort((a,b)=>an?a.n.localeCompare(b.n,'fr'):(b.m.includes(mois)-a.m.includes(mois))||(a.m.length===12)-(b.m.length===12)||(fin(b)||deb(b))-(fin(a)||deb(a))||a.n.localeCompare(b.n,'fr'))]).filter(([,l])=>l.length);
  const id=p=>PRODUITS.indexOf(p),nf=p=>{const n=avec(p).length;return n?`<span class="nf">${pl(n,'fiche')}</span>`:''};
  const etat=p=>!p.m.includes(mois)?`<small>${esc(periodes(p)[0].toUpperCase()+periodes(p).slice(1))}</small>`:p.m.length===12?"<small>Toute l'année</small>":fin(p)?'<small class="fin">Dernier mois</small>':deb(p)?`<small class="nou">Arrive</small>`:`<small>${jusq(fini(p,mois))}</small>`;
- $('prod').innerHTML=G.map(([v,l])=>an?`<div class="card anee"><div class="l t"><b>${v[0]}</b>${T.map(m=>`<span class="${m===mois?'ici':''}">${MO[m-1][0].toUpperCase()}</span>`).join('')}</div>${l.map(p=>`<button class="l" data-p="${id(p)}" aria-label="${esc(p.n)}, ${esc(periodes(p))}"><b>${pic(p.n)}${esc(court(p))}</b>${T.map(m=>`<span class="m${m===mois?' ici':''}${p.m.includes(m)?' o'+(m===1||!p.m.includes(m-1)?' d':'')+(m===12||!p.m.includes(m+1)?' e':''):''}"></span>`).join('')}</button>`).join('')}</div>`:`<h2>${pic(v[1])}${v[0]} <span>${l.length}</span></h2><div class="tu">${l.map(p=>`<button data-p="${id(p)}">${pic(p.n)}<b>${esc(court(p))}</b>${etat(p)}${nf(p)}</button>`).join('')}</div>`).join('')||'<p class="card" style="margin-bottom:20px">Aucun produit ne porte ce nom dans le calendrier.</p>';
+ $('prod').innerHTML=G.map(([v,l])=>an?`<div class="card anee"><div class="l t"><b>${v[0]}</b>${T.map(m=>`<span class="${m===mois?'ici':''}"><i class="lo1">${CLE[m-1]}</i><i class="co1">${MO[m-1][0].toUpperCase()}</i></span>`).join('')}</div>${l.map(p=>`<button class="l" data-p="${id(p)}" aria-label="${esc(p.n)}, ${esc(periodes(p))}"><b>${pic(p.n)}${esc(court(p))}</b>${T.map(m=>`<span class="m${m===mois?' ici':''}${p.m.includes(m)?' o'+(m===1||!p.m.includes(m-1)?' d':'')+(m===12||!p.m.includes(m+1)?' e':''):''}"></span>`).join('')}</button>`).join('')}</div>`:`<h2>${pic(v[1])}${v[0]} <span>${l.length}</span></h2><div class="tu">${l.map(p=>`<button data-p="${id(p)}">${pic(p.n)}<b>${esc(court(p))}</b>${etat(p)}${nf(p)}</button>`).join('')}</div>`).join('')||'<p class="card" style="margin-bottom:20px">Aucun produit ne porte ce nom dans le calendrier.</p>';
  decor()}
 {const r=$('mois');let p=null,glisse=false;const ang=e=>{const b=r.firstChild.getBoundingClientRect(),k=b.width/412;return Math.atan2(e.clientY-b.top-264*k,e.clientX-b.left-206*k)*180/Math.PI};
  r.onpointerdown=e=>{if(e.button)return;p={a:ang(e),cumul:0,depart:angle};glisse=false};
@@ -639,7 +643,7 @@ const R1=new RegExp('^('+NB+')(?:\\s*(?:à|-|–|ou)\\s*('+NB+'))?\\s*('+UN+')?\
 const TITRE=/^(pour|pâte|crème|garniture|appareil|sauce|finition|montage|décor|biscuit|sirop|ganache|glaçage|marinade|farce|accompagnement|levain|poolish|dorure|insert|mousse|bouillon|jus)\b/i;
 function ligne(l){l=l.trim().replace(/^[-•*]\s*/,'');const d=l.match(R2),m=(d?d[2]:l).match(R1);
  // « 25 % de beurre », « 1 part de farine », « 30 g par litre » : une proportion ne change pas avec les portions.
- if(m&&RATIO.test(d?d[2]:l))return{no:l};
+ if(m&&(RATIO.test(d?d[2]:l)||d&&/^(?:proportions?|variante|.* réparti)$/i.test(d[1])))return{no:l};
  if(!m)return/:$/.test(l)||(TITRE.test(l)&&!/\d/.test(l)&&l.length<60&&!/\.$/.test(l))?{ti:l.replace(/\s*:$/,'')}:{no:l};
  let r=m[4],nom=d?d[1]+(r?' '+r:''):r.replace(/^(environ )?(?:de |d['’]|du |des )(.*)$/i,(x,e,n)=>n+(e?' (environ)':''));return{v:val(m[1]),w:m[2]?val(m[2]):null,u:m[3]||'',nom:nom?nom[0].toUpperCase()+nom.slice(1):'Quantité'}}
 const accord=(u,n)=>/^(kg|mg|g|ml|cl|dl|l|c\b.*)$/i.test(u)||!u?u:/^(cuill\S*)(.*)$/i.test(u)?u.replace(/^(cuill\S*?)s?(?=\s|$)/i,n>=2?'$1s':'$1'):u.replace(/s$/,'')+(n>=2?'s':'');
@@ -809,7 +813,7 @@ function consigne(e,k,ing){let t='',piece=k!==1&&MOTS.test(e.brut);for(const[s,g
  t=t.replace(/(\d) (?=°|%|(?:kg|g|ml|cl|dl|l|min|h|s|cm|mm)(?![\p{L}]))/gu,'$1\u00a0').replace(/ ([:;!?»])/g,'\u00a0$1');
  return{h:esc(t).replace(/\x01/g,'<b>').replace(/\x02/g,'</b>').replace(/\x03/g,'<mark>').replace(/\x04/g,'</mark>'),piece}}
 /* « 25 min », « 1 h 30 », « 20 à 25 min » (le plus court, pour contrôler à temps). Pas de minuteur au-delà de quatre heures. */
-function minutes(s){const m=s.replace(/\s*(?:environ|au minimum|au moins)\s*/i,'').match(/^(\d+)(?:\s*à\s*\d+)?\s*(min|h)(?:\s*(\d+))?$/);if(!m)return 0;const n=m[2]==='h'?m[1]*60+ +(m[3]||0):+m[1];return n<=240?n:0}
+function minutes(s){const m=s.replace(/\s*(?:environ|au minimum|au moins)\s*/i,'').match(/^(\d+)(?:\s*à\s*\d+)?\s*(min|h)(?:\s*(\d+))?(?:\s*à\s*\d+\s*(?:min|h)(?:\s*\d+)?)?$/);if(!m)return 0;const n=m[2]==='h'?m[1]*60+ +(m[3]||0):+m[1];return n<=240?n:0}
 const enH=n=>n<60?n+' min':(n/60|0)+' h'+(n%60?' '+n%60:'');
 const PHASES=[[/après|finition|dress|service|gelée|entretien/i,'_eclat'],[/cuisson|cuire|rôti|poch|four/i,'_feu'],[/nuit|repos|soir|froid|pousse|apprêt/i,'_lune'],[/matin|jour/i,'_ete'],[/prépa|mise en place|farce|façonn|taill/i,'_couteau'],[/(?:)/,'_recettes']];
 const CHAUD={'#5b3a1e':'#b5541c','#8c2f55':'#c8325f','#1d5a85':'#c94c17','#8e1b1b':'#c0392b','#8a6400':'#b5541c','#2f5d3a':'#b84f22','#9a4a12':'#c0561a','#5a554e':'#a85a26'};
@@ -978,7 +982,7 @@ $('mjn').onclick=()=>{const o=$('mjl').hidden;$('mjl').hidden=!o;$('mjn').setAtt
 if(window.SAPERE_MAJ){for(const t of[300,4000,9000])setTimeout(etatMaj,t);setInterval(etatMaj,15e3)}
 
 /* ---- démarrage ---- */
-function tout(){livre();saisons();sommaire()}
+function tout(){livre();if(ici==='saisons')saisons();else{vieuxS=true;/* Une seule fois, un peu après l'ouverture : le premier passage dans Saisons est alors immédiat. */if(F.length&&!tout.s)tout.s=setTimeout(()=>{if(vieuxS)saisons()},1200)}sommaire()}
 calc();minut();durees();tout();
 const hors=()=>{if(!db)$('etat').textContent=window.SAPERE?'Le livre met du temps à arriver. Vérifiez la connexion. Les saisons et les outils fonctionnent dès maintenant.':'Les fiches s\'affichent une fois connecté au compte Claude. Les saisons et les outils fonctionnent dès maintenant.'};
 (async()=>{const t=setTimeout(hors,10000),u=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
