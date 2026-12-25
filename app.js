@@ -579,7 +579,7 @@ function saisons(){
  r.onpointerup=r.onpointercancel=lache;r.onclick=e=>{if(glisse)return;const g=e.target.closest('g[data-m]');if(g)choisis(+g.dataset.m)};
  r.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(d){e.preventDefault();choisis(mois+d)}};$('mav').onclick=()=>choisis(mois-1);$('map').onclick=()=>choisis(mois+1)}
 /* Un clic sur Favoris ouvre la rubrique et la liste ; un autre replie la liste. */
-const plie=v=>{const n=document.querySelector('aside nav');n.classList.toggle('plie',v);n.querySelector('a[href="#favoris"]').setAttribute('aria-expanded',!v);ls.set('plie',v)};plie(ls.get('plie',false));
+const plie=v=>{const n=document.querySelector('aside nav');n.classList.toggle('plie',v);n.querySelector('a[href="#favoris"]').setAttribute('aria-expanded',!v)};/* Replié à chaque ouverture (Arthur, 25 décembre 2026) : rien n'est mémorisé. */plie(true);
 document.querySelector('aside nav').addEventListener('click',e=>{if(e.target.closest('a[href="#favoris"]'))plie(ici==='favoris'&&!document.querySelector('aside nav').classList.contains('plie'))});
 $('vue').onclick=e=>{const b=e.target.closest('button');if(b){affi=b.dataset.v;ls.set('saisons',affi);saisons()}};
 $('fam').onclick=e=>{const b=e.target.closest('button');if(b){fam=b.dataset.f;saisons()}};$('qp').oninput=saisons;
@@ -596,7 +596,7 @@ nuit(ls.get('teinte')==='nuit');$('nuit').onclick=()=>nuit(document.documentElem
 function outil(o){ls.set('outil',o);$('ot').textContent={q:'Quantités',m:'Minuteurs',t:'Cuissons'}[o];for(const x of['q','m','t'])$('o-'+x).hidden=x!==o}
 $('mini').onclick=$('mini2').onclick=()=>location.hash='outils/minuteur';
 /* Outils se déplie comme Favoris : un clic ouvre, un autre replie. */
-const plieO=v=>{$('no').setAttribute('aria-expanded',!v);ls.set('plieOutils',v)};plieO(ls.get('plieOutils',false));
+const plieO=v=>$('no').setAttribute('aria-expanded',!v);plieO(true);
 const etroit=matchMedia('(max-width:820px)');
 $('no').addEventListener('click',e=>{const o=$('no').getAttribute('aria-expanded')==='true';if(etroit.matches){e.preventDefault();return plieO(o)}plieO(ici==='outils'&&o)});
 /* Menu du téléphone : s'ouvre avec les trois barres, se ferme en choisissant, en touchant à côté, en le poussant vers la gauche ou avec Échap. */
@@ -607,6 +607,21 @@ $('menu').addEventListener('click',e=>{if(e.target.closest('#fl button,#bp')||e.
 document.querySelector('aside nav a[href="#favoris"] .ch').addEventListener('click',e=>{if(etroit.matches){e.preventDefault();e.stopPropagation();plie(!document.querySelector('aside nav').classList.contains('plie'))}});
 addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 {let x=null,y;$('menu').addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});$('menu').addEventListener('touchend',e=>{const t=e.changedTouches[0];if(x!==null&&x-t.clientX>60&&Math.abs(t.clientY-y)<60)menu(false);x=null},{passive:true})}
+
+/* ---- animation des boutons ---- */
+/* Un bouton s'enfonce un peu sous le doigt, puis revient. Quelques pixels au plus, quelle que soit sa taille. Propriété scale : elle ne gêne ni transform ni la mise en page. */
+{const calme=matchMedia('(prefers-reduced-motion:reduce)'),creux=e=>1-Math.min(.07,8/Math.max(e.offsetWidth,1));let t=null;
+ const cible=e=>{const b=e.target.closest?.('button,a[href],summary');return b&&!b.disabled&&b.id!=='k-v'&&!calme.matches?b:null};
+ /* Beaucoup de boutons sont redessinés quand on les touche : on retrouve alors le nouveau, au même rang dans la même zone. */
+ const place=b=>{const z=b.parentNode.closest('[id]');return z&&{z,i:A('button,a[href]',z).indexOf(b),n:A('button,a[href]',z).length}};
+ const enfonce=()=>{if(t&&!t.a){t.d=Date.now();t.a=t.b.animate([{scale:1},{scale:t.k}],{duration:70,easing:'ease-out',fill:'forwards'})}};
+ const revient=(b,k)=>b.animate([{scale:k},{scale:1+(1-k)*.35,offset:.55},{scale:1}],{duration:260,easing:'ease-out'});
+ const lache=()=>{if(!t)return;const x=t;clearTimeout(x.m);enfonce();t=null;setTimeout(()=>{x.a.cancel();let b=x.b;if(!b.isConnected&&x.p){const l=A('button,a[href]',x.p.z);b=l.length===x.p.n?l[x.p.i]:null}if(b?.isConnected)revient(b,x.k)},Math.max(0,80-(Date.now()-x.d)))};
+ const annule=()=>{if(!t)return;clearTimeout(t.m);t.a?.cancel();t=null};
+ addEventListener('pointerdown',e=>{annule();const b=e.button?null:cible(e);if(!b)return;t={b,k:creux(b),p:place(b),x:e.clientX,y:e.clientY};/* Au doigt, on attend un peu : le geste peut être un défilement. */if(e.pointerType==='touch')t.m=setTimeout(enfonce,60);else enfonce()},{capture:true,passive:true});
+ addEventListener('pointermove',e=>{if(t&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>10)annule()},{capture:true,passive:true});
+ addEventListener('pointerup',lache,{capture:true,passive:true});for(const n of['pointercancel','blur'])addEventListener(n,annule,{capture:n!=='blur',passive:true});
+ /* Au clavier aussi. */addEventListener('click',e=>{if(e.detail||!e.isTrusted)return;const b=cible(e);if(b)revient(b,creux(b))},{capture:true,passive:true})}
 
 /* ---- quantités ---- */
 const nbr=s=>parseFloat(String(s).replace(/[\s\u00a0\u202f]/g,'').replace(',','.'));
