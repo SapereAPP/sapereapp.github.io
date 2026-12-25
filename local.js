@@ -24,7 +24,7 @@ window.SAPERE_LIB='lib/';window.SAPERE='web';
   if(F.length){const gardes=new Set(F.flatMap(f=>[f.pdf,f.vignette]).filter(NOM).map(ch));for(const k of await c.keys()){const p=new URL(k.url).pathname;if(p.includes('/fiches/')&&!gardes.has(p))await c.delete(k)}}
   }catch(e){ditH({erreur:e.name==='QuotaExceededError'?'il n\'y a plus de place sur ce téléphone.':navigator.onLine===false||e instanceof TypeError?'pas de connexion.':e.message})}finally{enHors=false;ditH({cours:false})}}
  window.SAPERE_HORS=hors;addEventListener('online',()=>hors());
-let tour=Promise.resolve();const db={collection:()=>({onSnapshot(f,ko){suivre.push(f);sync().catch(e=>{diffuse();dispatchEvent(new CustomEvent('partage-erreur',{detail:e.message}))})}}),doc:p=>{const id=p.split('/')[1];return{
+let tour=Promise.resolve();const db={lot:L=>tour=tour.catch(()=>{}).then(async()=>{await tx('fiches',s=>{for(const[id,o]of L){const r=s.get(id);r.onsuccess=()=>{if(r.result)s.put({...r.result,...o},id);else s.transaction.abort()}}});await diffuse()}),collection:()=>({onSnapshot(f,ko){suivre.push(f);sync().catch(e=>{diffuse();dispatchEvent(new CustomEvent('partage-erreur',{detail:e.message}))})}}),doc:p=>{const id=p.split('/')[1];return{
   set:x=>tx('fiches',s=>s.put(x,id)).then(diffuse),
   update:x=>tour=tour.catch(()=>{}).then(async()=>{const a=(await tous('fiches'))[id];if(a)await tx('fiches',s=>s.put({...a,...x},id));else{const v=(await tous('perso'))[id]||{};for(const k of['fav','note','ordre'])if(k in x)v[k]=x[k];await tx('perso',s=>s.put(v,id))}await diffuse()}),
   delete:()=>tx('fiches',s=>s.delete(id)).then(diffuse)}}};
