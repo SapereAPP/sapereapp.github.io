@@ -13,7 +13,7 @@ window.SAPERE_LIB='lib/';window.SAPERE='web';
   await diffuse();if(n.length)dispatchEvent(new CustomEvent('nouvelles',{detail:n}));hors();return infos}
  /* Deux changements rapprochés sur une même fiche (favori puis note) passent l'un après l'autre : sinon le second efface le premier. */
   /* E6. Le livre entier est gardé dans le téléphone : l'appli d'abord, puis les images et les PDF manquants, trois à la fois. Un fichier de fiches/ ne change jamais sous le même nom. Une fiche retirée du livre est effacée. */
- const CACHE='sapere-1',APPLI=['./','index.html','app.js','local.js','coffre.js','data.js','pictos.js','figtree.woff2','livre.json','manifest.webmanifest','icone-192.png','lib/pdf.js/3.11.174/pdf.min.js','lib/pdf.js/3.11.174/pdf.worker.min.js','lib/pdf-lib/1.17.1/pdf-lib.min.js'];
+ const CACHE='sapere-1',APPLI=['./','index.html','app.js','local.js','coffre.js','data.js','pictos.js','figtree.woff2','livre.json','manifest.webmanifest','logo2-192.png','lib/pdf.js/3.11.174/pdf.min.js','lib/pdf.js/3.11.174/pdf.worker.min.js','lib/pdf-lib/1.17.1/pdf-lib.min.js'];
  let enHors=false;const ditH=o=>{infos.hors={...infos.hors,...o};dispatchEvent(new CustomEvent('hors',{detail:infos.hors}))};
  async function hors(force){if(enHors||!window.caches)return;enHors=true;try{const c=await caches.open(CACHE),F=Object.values(L),ici=()=>c.keys().then(l=>new Set(l.map(r=>new URL(r.url).pathname))),ch=n=>new URL('fiches/'+n,location).pathname,la=await ici(),bon=f=>[f.pdf,f.vignette].every(n=>!NOM(n)||la.has(ch(n))),compte=()=>F.filter(bon).length;
   ditH({n:compte(),total:F.length,erreur:null,attente:false,cours:false});
