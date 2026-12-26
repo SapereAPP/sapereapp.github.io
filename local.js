@@ -8,15 +8,15 @@ let base=null;/* Connexion à la base du navigateur. Un iPhone peut la couper en
  let L={},suivre=[];const adr={};window.SAPERE_BLOB=id=>adr[id]||'fiches/'+encodeURIComponent(id);
  const garde=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
  /* lus : dernière lecture réussie, gardée si la base ne répond pas. rangD : une lecture dépassée par une plus récente est oubliée. */
- let lus={mes:{},perso:{}},rangD=0;async function diffuse(){const n=++rangD;let{mes,perso}=lus;try{const b=await tous('blobs');for(const k in b)if(k!=='avant'&&k!=='corbeille')adr[k]??=URL.createObjectURL(b[k]);const m=await tous('fiches'),p=await tous('perso');if(n<rangD)return;lus={mes,perso}={mes:m,perso:p}}catch{}if(n<rangD)return;
+ let lus={mes:{},perso:{}},rangD=0;async function diffuse(){const n=++rangD;let{mes,perso}=lus;try{const b=await tous('blobs');for(const k in b)if(k!=='avant'&&k!=='corbeille'&&k!=='jumeau')adr[k]??=URL.createObjectURL(b[k]);const m=await tous('fiches'),p=await tous('perso');if(n<rangD)return;lus={mes,perso}={mes:m,perso:p}}catch{}if(n<rangD)return;
   const t={};for(const k in L)t[k]={...L[k],...perso[k]};Object.assign(t,mes);suivre.forEach(f=>f({docs:Object.entries(t).map(([id,x])=>({id,data:()=>x}))}))}
  const infos={role:'lecteur',web:1};
  async function sync(){const r=await fetch('livre.json',{cache:'no-cache'});if(!r.ok)throw Error('Le livre ne répond pas pour le moment.');const j=await r.json(),o={};for(const[k,f]of Object.entries(j.fiches||{}))if(NOM(f.pdf))o[k]={...f,partage:1};
   const vues=garde('vues',null),n=vues?Object.keys(o).filter(k=>!vues.includes(k)).map(k=>o[k].titre):[];L=o;infos.source=String(j.auteur||'');infos.windows=!!j.windows;infos.nombre=Object.keys(o).length;infos.maj=+j.maj||0;try{localStorage.setItem('vues',JSON.stringify(Object.keys(o)))}catch{}
-  await diffuse();if(n.length)dispatchEvent(new CustomEvent('nouvelles',{detail:n}));hors();return infos}
+  await diffuse();if(n.length)dispatchEvent(new CustomEvent('nouvelles',{detail:n}));hors();relJ.va().catch(()=>{});return infos}
  /* Deux changements rapprochés sur une même fiche (favori puis note) passent l'un après l'autre : sinon le second efface le premier. */
   /* E6. Le livre entier est gardé dans le téléphone : l'appli d'abord, puis les images et les PDF manquants, trois à la fois. Un fichier de fiches/ ne change jamais sous le même nom. Une fiche retirée du livre est effacée. */
- const CACHE='sapere-1',APPLI=['./','index.html','app.js','local.js','coffre.js','data.js','pictos.js','figtree.woff2','livre.json','manifest.webmanifest','logo2-192.png','lib/pdf.js/3.11.174/pdf.min.js','lib/pdf.js/3.11.174/pdf.worker.min.js','lib/pdf-lib/1.17.1/pdf-lib.min.js'];
+ const CACHE='sapere-1',APPLI=['./','index.html','app.js','jumeau.js','local.js','coffre.js','data.js','pictos.js','figtree.woff2','livre.json','manifest.webmanifest','logo2-192.png','lib/pdf.js/3.11.174/pdf.min.js','lib/pdf.js/3.11.174/pdf.worker.min.js','lib/pdf-lib/1.17.1/pdf-lib.min.js'];
  let enHors=false;const ditH=o=>{infos.hors={...infos.hors,...o};dispatchEvent(new CustomEvent('hors',{detail:infos.hors}))};
  async function hors(force){if(enHors||!window.caches)return;enHors=true;try{const c=await caches.open(CACHE),F=Object.values(L),ici=()=>c.keys().then(l=>new Set(l.map(r=>new URL(r.url).pathname))),ch=n=>new URL('fiches/'+n,location).pathname,la=await ici(),bon=f=>[f.pdf,f.vignette].every(n=>!NOM(n)||la.has(ch(n))),compte=()=>F.filter(bon).length;
   ditH({n:compte(),total:F.length,erreur:null,attente:false,cours:false});
@@ -29,15 +29,37 @@ let base=null;/* Connexion à la base du navigateur. Un iPhone peut la couper en
  window.SAPERE_HORS=hors;addEventListener('online',()=>hors());
 let tour=Promise.resolve();const db={lot:L=>tour=tour.catch(()=>{}).then(async()=>{await tx('fiches',s=>{for(const[id,o]of L){const r=s.get(id);r.onsuccess=()=>{if(r.result)s.put({...r.result,...o},id);else s.transaction.abort()}}});await diffuse()}),collection:()=>({onSnapshot(f,ko){suivre.push(f);sync().catch(e=>{diffuse();dispatchEvent(new CustomEvent('partage-erreur',{detail:e.message}))})}}),doc:p=>{const id=p.split('/')[1];return{
   set:x=>tx('fiches',s=>s.put(x,id)).then(diffuse),
-  update:x=>tour=tour.catch(()=>{}).then(async()=>{const a=(await tous('fiches'))[id];if(a)await tx('fiches',s=>s.put({...a,...x},id));else{const v=(await tous('perso'))[id]||{};for(const k of['fav','note','ordre'])if(k in x)v[k]=x[k];await tx('perso',s=>s.put(v,id))}await diffuse()}),
+  update:(x,ref)=>tour=tour.catch(()=>{}).then(async()=>{const a=(await tous('fiches'))[id],v=a||(await tous('perso'))[id]||{};if(ref!==undefined&&'note'in x)x={...x,note:JUMEAU.fusion(ref,x.note,v.note||'')};if(a)await tx('fiches',s=>s.put({...a,...x},id));else{for(const k of['fav','note','ordre'])if(k in x)v[k]=x[k];await tx('perso',s=>s.put(v,id))}await diffuse();if('fav'in x||'note'in x)relJ.bientot(document.hidden?0:4000);return{note:x.note}}),
   delete:()=>tx('fiches',s=>s.delete(id)).then(diffuse)}}};
  const assets={upload:async b=>{navigator.storage?.persist?.();const id=crypto.randomUUID()+(b.type==='application/pdf'?'.pdf':'.jpg');await tx('blobs',s=>s.put(b,id));adr[id]=URL.createObjectURL(b);return{id}},delete:id=>tx('blobs',s=>s.delete(id))};
  const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e5)}};
+ /* ---- jumelage : notes et favoris communs avec le PC de l'auteur ----
+    Dans blobs, sous la clé jumeau : le compte, la clé (elle n'ouvre que l'espace privé sapere-notes) et le dernier état commun. À côté des notes, pour que l'un ne disparaisse jamais sans l'autre. Jamais dans la sauvegarde. */
+ const JM=JUMEAU.jumeau({fetch:(u,o)=>fetch(u,o),...(window.SAPERE_ESSAI||{})});let vuJ=0,generJ=0;const ditJ=o=>{infos.jum=o;dispatchEvent(new CustomEvent('jumelage'))};
+ const lisJ=async()=>{const b=await tx('blobs',s=>s.get('jumeau'),'readonly');return b?JSON.parse(await b.text()):null},gardeJ=o=>tx('blobs',s=>o?s.put(new Blob([JSON.stringify(o)],{type:'application/json'}),'jumeau'):s.delete('jumeau'));
+ const poseJ=p=>tour=tour.catch(()=>{}).then(async()=>{const m=await tous('fiches'),v=await tous('perso'),refus=[],F={},V={};for(const id in p){const{avant,apres}=p[id],x=m[id]||v[id]||{};if(!!x.fav!==avant.fav||(x.note||'')!==avant.note){refus.push(id);continue}(m[id]?F:V)[id]={...x,...apres}}
+  for(const[n,o]of[['perso',V],['fiches',F]])if(Object.keys(o).length)await tx(n,s=>{for(const id in o)s.put(o[id],id)});await diffuse();return refus});
+ const relJ=JM.relais(async()=>{const g=generJ,j=await lisJ();if(!j||!Object.keys(L).length)return;vuJ=Date.now();try{
+   const x=await JM.tour({...j,lis:async()=>{await tour.catch(()=>{});const m=await tous('fiches'),v=await tous('perso'),o={};for(const id in L)o[id]=m[id]||v[id];return o},pose:poseJ});
+   if(g!==generJ)return void relJ.bientot(500);await gardeJ({...j,etat:x.etat,quand:Date.now()});ditJ({actif:1,quand:Date.now()});if(x.refus)relJ.bientot(1500)}
+  catch(e){ditJ({actif:1,quand:j.quand||0,erreur:e.message,...(e.hors?{hors:1}:{}),...(e.cle?{cle:1}:{})})}});
+ async function actionJ(a,x){
+  if(a==='connecter'){if(!infos.source)await sync();const c=x.code;if(!c)throw Error('Ce code n\'est pas celui d\'un jumelage Sapere.');
+   // Un code venu d'un autre compte enverrait les notes de ce téléphone chez quelqu'un d'autre.
+   if(c.login.toLowerCase()!==infos.source.toLowerCase())throw Error('Ce code ne vient pas du PC de l\'auteur de ce livre.');
+   const j={login:c.login,cle:c.cle,etat:{}};await JM.tour({...j,lis:async()=>({}),pose:async()=>[]});generJ++;await gardeJ(j);navigator.storage?.persist?.().catch?.(()=>{});await relJ.va()}
+  if(a==='tour')await relJ.va();
+  if(a==='quitter'){generJ++;await gardeJ(null);ditJ(null)}
+  return infos}
+ lisJ().then(j=>{if(j)ditJ({actif:1,quand:j.quand||0,...infos.jum})}).catch(()=>{});
+ const vaJ=()=>{if(infos.jum&&document.visibilityState==='visible'&&Date.now()-vuJ>5e3)relJ.va().catch(()=>{})};document.addEventListener('visibilitychange',vaJ);addEventListener('online',vaJ);setInterval(vaJ,window.SAPERE_ESSAI?1500:3e4);
+ /* Code ouvert avec l'appareil photo du téléphone : la clé quitte aussitôt la barre d'adresse et l'historique. */
+ const arrive=()=>{const c=JUMEAU.lisCode(location.hash);if(!/^#jumelage=/.test(location.hash))return;history.replaceState(null,'','#livre');window.SAPERE_CODE=c;dispatchEvent(new CustomEvent('code'))};addEventListener('hashchange',arrive);arrive();
  /* Sauvegarde sur téléphone : favoris, notes et fiches personnelles. Le livre mis de côté reste dans ce navigateur, sous la clé avant. */
  let ouvert=null;const lisB=async n=>{const b=(await tx('blobs',s=>s.get(n),'readonly'));return b?new Uint8Array(await b.arrayBuffer()):null};
  const emballe=async()=>COFFRE.fait({fiches:await tous('fiches'),perso:await tous('perso'),recu:true,version:'site'},lisB),avant=()=>tx('blobs',s=>s.get('avant'),'readonly');
  async function remets(s){const r=await emballe();await tx('blobs',x=>x.put(new Blob([r.octets],{type:'application/zip'}),'avant'));localStorage.setItem('avant',Date.now());for(const[n,b]of s.blobs)await tx('blobs',x=>x.put(new Blob([b],{type:n.endsWith('.pdf')?'application/pdf':'image/jpeg'}),n));
-  const{mes,perso}=COFFRE.separe(s,L),d=await ouvre();await new Promise((ok,ko)=>{const t=d.transaction(['fiches','perso'],'readwrite');for(const[n,o]of[['fiches',mes],['perso',perso]]){const x=t.objectStore(n);x.clear();for(const k in o)x.put(o[k],k)}t.oncomplete=ok;t.onabort=t.onerror=()=>ko(Error('Restauration impossible, mémoire du téléphone pleine ? Rien n\'a été changé.'))});await diffuse()}
+  const{mes,perso}=COFFRE.separe(s,L),d=await ouvre();await new Promise((ok,ko)=>{const t=d.transaction(['fiches','perso'],'readwrite');for(const[n,o]of[['fiches',mes],['perso',perso]]){const x=t.objectStore(n);x.clear();for(const k in o)x.put(o[k],k)}t.oncomplete=ok;t.onabort=t.onerror=()=>ko(Error('Restauration impossible, mémoire du téléphone pleine ? Rien n\'a été changé.'))});generJ++;const j=await lisJ();if(j){await gardeJ({...j,etat:{}});relJ.bientot(1000)}await diffuse()}
  const etatC=()=>({derniere:garde('sauvegarde',0),avant:garde('avant',0),web:1});
  window.SAPERE_COFFRE=async a=>{
   if(a==='sauver'){const r=await emballe();COFFRE.lis(r.octets);await downloads.save({filename:COFFRE.nomDe(),data:new Blob([r.octets],{type:'application/zip'})});localStorage.setItem('sauvegarde',Date.now());return{...etatC(),fait:COFFRE.nomDe(),manque:r.manque.length}}
@@ -51,7 +73,7 @@ let tour=Promise.resolve();const db={lot:L=>tour=tour.catch(()=>{}).then(async()
   if(a==='retirer')await ecrit(l.filter(y=>y.k!==x.k));
   const g=l.filter(y=>a!=='vider'&&Date.now()-y.quand<30*864e5);if(g.length<l.length){const parti=l.filter(y=>!g.includes(y));await ecrit(g);const sert=new Set([...Object.values(await tous('fiches')),...g.map(y=>y.fiche)].flatMap(f=>[f.pdf,f.vignette]));for(const n of parti.flatMap(y=>[y.fiche.pdf,y.fiche.vignette]))if(n&&!sert.has(n))await tx('blobs',s=>s.delete(n))}
   return{k,liste:l}});
- window.SAPERE_PARTAGE=async a=>a==='sync'?sync():infos;
+ window.SAPERE_PARTAGE=async(a,x)=>a==='sync'?sync():a?.startsWith('jum-')?actionJ(a.slice(4),x):infos;
  window.claude={use:async n=>({db,assets,downloads})[n]??null};
  navigator.serviceWorker?.register('sw.js').catch(()=>{});
  let der=Date.now();const revient=()=>{if(document.visibilityState==='visible'&&Date.now()-der>3e5){der=Date.now();sync().catch(()=>{})}};document.addEventListener('visibilitychange',revient);setInterval(revient,6e5)}
