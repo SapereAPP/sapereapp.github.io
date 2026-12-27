@@ -12,7 +12,7 @@ let base=null;/* Connexion à la base du navigateur. Un iPhone peut la couper en
   const t={};for(const k in L)t[k]={...L[k],...perso[k]};Object.assign(t,mes);suivre.forEach(f=>f({docs:Object.entries(t).map(([id,x])=>({id,data:()=>x}))}))}
  const infos={role:'lecteur',web:1};
  async function sync(){const r=await fetch('livre.json',{cache:'no-cache'});if(!r.ok)throw Error('Le livre ne répond pas pour le moment.');const j=await r.json(),o={};for(const[k,f]of Object.entries(j.fiches||{}))if(NOM(f.pdf))o[k]={...f,partage:1};
-  const vues=garde('vues',null),n=vues?Object.keys(o).filter(k=>!vues.includes(k)).map(k=>o[k].titre):[];L=o;infos.source=String(j.auteur||'');infos.windows=!!j.windows;infos.nombre=Object.keys(o).length;infos.maj=+j.maj||0;try{localStorage.setItem('vues',JSON.stringify(Object.keys(o)))}catch{}
+  const vues=garde('vues',null),n=Array.isArray(vues)?Object.keys(o).filter(k=>!vues.includes(k)).map(k=>o[k].titre):[];L=o;infos.source=String(j.auteur||'');infos.windows=!!j.windows;infos.nombre=Object.keys(o).length;infos.maj=+j.maj||0;try{localStorage.setItem('vues',JSON.stringify(Object.keys(o)))}catch{}
   await diffuse();if(n.length)dispatchEvent(new CustomEvent('nouvelles',{detail:n}));hors();relJ.va().catch(()=>{});return infos}
  /* Deux changements rapprochés sur une même fiche (favori puis note) passent l'un après l'autre : sinon le second efface le premier. */
   /* E6. Le livre entier est gardé dans le téléphone : l'appli d'abord, puis les images et les PDF manquants, trois à la fois. Un fichier de fiches/ ne change jamais sous le même nom. Une fiche retirée du livre est effacée. */

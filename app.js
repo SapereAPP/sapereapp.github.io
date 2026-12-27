@@ -54,7 +54,7 @@ const styleD=(p,c)=>{for(let i=c.length;i--;){const x=STYLES.find(([q,r])=>q===p
 const tri=(a,b)=>(a.ordre??1e6)-(b.ordre??1e6)||dos(a).localeCompare(dos(b),'fr')||a.titre.localeCompare(b.titre,'fr');
 /* Une collection est le premier niveau de dossier. Sans changer le format du livre, ses fiches portent son rang (rang) et sa couleur (coul), tous deux facultatifs. */
 let MEMO=null;const memo=(k,f)=>MEMO?MEMO.has(k)?MEMO.get(k):(MEMO.set(k,f()),MEMO.get(k)):f();
-const rangs=p=>memo('r'+p,()=>rangs1(p)),rangs1=p=>{const m={};for(const f of F)if(f.projet===p&&Number.isFinite(f.rang)){const k=segs(f)[0];m[k]=Math.min(m[k]??1e6,f.rang)}return m};
+const rangs=p=>memo('r'+p,()=>rangs1(p)),rangs1=p=>{const m=Object.create(null);for(const f of F)if(f.projet===p&&Number.isFinite(f.rang)){const k=segs(f)[0];m[k]=Math.min(m[k]??1e6,f.rang)}return m};
 const range=p=>memo('g'+p,()=>range0(p)).slice(),range0=p=>{const m=rangs(p),n=Object.keys(m).length,r=f=>m[segs(f)[0]]??1e6;return F.filter(f=>f.projet===p).sort((a,b)=>n&&(r(a)-r(b)||segs(a)[0].localeCompare(segs(b)[0],'fr'))||tri(a,b))};
 const COULC={brun:['Brun','#5b3a1e','#c8863a','#fbf5ea'],orange:['Orange','#9a4a12','#e0843a','#fdf2e8'],jaune:['Jaune','#9a7000','#f2c230','#fff8e1'],vert:['Vert','#2f5d3a','#6aa84f','#f1f7ec'],canard:['Bleu canard','#1f5f66','#4aa8a0','#e9f4f2'],bleu:['Bleu','#1d5a85','#4aa3d8','#edf6fb'],rose:['Rose','#8c2f55','#e0709a','#fdf0f4'],rouge:['Rouge','#8e1b1b','#d94a4a','#fbeeee'],bordeaux:['Bordeaux','#5a1220','#a63d50','#f8edef'],gris:['Gris','#3a3631','#a89f8e','#f6f5f2']};
 /* Pictogramme choisi pour un dossier : chaque fiche porte, dans pics, celui de chaque niveau de son dossier (« _pain//_mer »). Facultatif, comme la couleur. */
@@ -109,7 +109,10 @@ function cherche(base,mots){const D=f=>[f.titre,f.categorie+' '+dos(f),f.ingredi
  return{Q,G,l:G.flat().map(x=>x.f)}}
 const bout=(s,Q)=>{if(s.length<=110)return s;const n=sans(s),i=Math.max(0,Math.min(...Q.map(q=>{const k=n.search(q);return k<0?1e6:k}))-35);return(i?'…':'')+s.slice(i,i+105).trim()+(i+105<s.length?'…':'')};
 /* Le temps d'un dessin, rien ne change dans le livre : ce qui est calculé une fois sert pour toutes les cartes. */
-function livre(){MEMO=new Map;try{livre1()}finally{MEMO=null}}
+/* Un dessin remplace les boutons : celui qui tenait le clavier le retrouve, reconnu à sa classe, à ses données et à celles de sa carte. */
+const marqueF=e=>JSON.stringify([e.tagName,e.className,{...e.dataset},{...e.parentNode?.closest('[data-id],[data-c]')?.dataset}]);
+const tient=f=>{const a=document.activeElement,z=a?.matches?.('button,a[href]')&&!a.id&&a.closest('[id]'),m=z&&marqueF(a);f();if(z&&!a.isConnected&&z.isConnected&&document.activeElement===document.body)A(a.tagName,z).find(e=>!e.disabled&&marqueF(e)===m)?.focus({preventScroll:true})};
+function livre(){tient(()=>{MEMO=new Map;try{livre1()}finally{MEMO=null}})}
 function livre1(){
  if(tire)return;queueMicrotask(encartT);
  const favs=F.filter(f=>f.fav).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
@@ -190,7 +193,7 @@ $('cols').onkeydown=e=>{const h=e.target.closest('[data-gl]'),d={ArrowLeft:-1,Ar
 /* Nom et couleur. m : edit (collection existante), neuf (on choisira les fiches ensuite), sel (reçoit les fiches cochées), sous (sous-dossier pour les fiches cochées). */
 let nm=null;
 function baptise(o){nm=o;const so=o.m==='edit'&&o.ch?.length>1,c=o.m!=='edit'||so?null:collections(o.p).find(c=>c.nom===o.nom);nm.pere=so?o.ch.slice(0,-1):o.m==='sous'||o.m==='sneuf'?o.dans.split('/'):null;nm.coul=c?.st?.[4]||'';nm.pic=o.m==='edit'?picoD(o.p,o.ch||[o.nom]):'';nm.ouv=o.m==='edit'?nm.nom:'';{const k=nm.pic||nomP(nm.p,[...(nm.pere||[]),nm.ouv]);nm.fam=k[0]&&k[0]!=='_'?PRODUITS.find(x=>x.n===k)?.f||'':FAMP.find(([,,l])=>Object.hasOwn(l,k))?.[0]||''}$('dkt').textContent=c?'Modifier la collection':so?'Modifier le sous-dossier':nm.pere?'Nouveau sous-dossier dans '+nm.pere.at(-1):'Nouvelle collection';$('dkn').value=o.m==='edit'?o.nom:'';$('dkc').hidden=!!nm.pere;
- $('dkp').innerHTML=[['',['Couleur habituelle']],...Object.entries(COULC)].map(([k,t])=>`<button type="button" data-k="${k}" aria-label="${t[0]}" title="${t[0]}" aria-pressed="${k===nm.coul}" ${k?`style="--x:${t[2]};--y:${t[1]}"`:'class="auto"'}>${k?OK:'Auto'}</button>`).join('');tableau();verifie();$('dk').showModal();$('dk').scrollTop=0;$('dkn').focus();$('dki').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})}
+ $('dkp').innerHTML=[['',['Couleur habituelle']],...Object.entries(COULC)].map(([k,t])=>`<button type="button" data-k="${k}" aria-label="${k?t[0]:'Auto, couleur habituelle'}" title="${t[0]}" aria-pressed="${k===nm.coul}" ${k?`style="--x:${t[2]};--y:${t[1]}"`:'class="auto"'}>${k?OK:'Auto'}</button>`).join('');tableau();verifie();$('dk').showModal();$('dk').scrollTop=0;$('dkn').focus();$('dki').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})}
 /* Tableau des pictogrammes : les traits fins, puis les produits de Saisons par famille. */
 const FAMP=[['s','Sauces',{_s_blanche:"Sauce blanche",_s_brune:"Sauce brune",_s_tomate:"Sauce tomate",_s_verte:"Sauce verte",_s_chaude:"Émulsionnée chaude",_s_froide:"Émulsionnée froide",_s_meres:"Sauces mères",_s_jus:"Jus et fonds",_s_fumet:"Fumets",_s_bisque:"Bisques",_s_poisson:"Sauces de poisson",_s_huile:"Huiles et condiments",_s_olive:"Bouteille et olive",_s_herbes:"Huile aux herbes",_s_vinaigre:"Huilier et vinaigrier",_s_bocal:"Bocal de condiments",_s_mortier:"Mortier et pilon",_s_beurre:"Beurres",_s_roux:"Bases et liaisons"}],['','Cuisine',{_recettes:'Couverts',_m_poisson:"Poisson et citron",_m_saumon:"Pavé de saumon",_m_plat:"Poisson au plat",_m_cafe:"Café et croissant",_m_pancakes:"Pancakes",_m_tartine:"Tartine de confiture",_m_garniture:"Bol de garnitures",_m_frites:"Cornet de frites",_m_gratin:"Gratin",_m_vegetal:"Aubergine et tomate",_m_brocoli:"Brocoli",_m_fourchette:"Fourchette et feuilles",_m_confiture:"Confiture",_m_etiquette:"Confiture à étiquette",_m_piment:"Chutney au piment",_m_chutney:"Chutney",_base:'Bol',_pates:'Pâtes',_oeuf:'Œuf',_fromage:'Fromage',_viande:'Viande',_volaille:'Volaille',_mer:'Poisson',_legumes:'Carotte',_fruits:'Pomme',_c_patate:"Pommes de terre",_c_riz:"Riz et risottos",_c_tuile:"Tuile dentelle",_d_decor:"Assiette décorée",_d_epices:"Tuile aux épices",_d_dressee:"Tuile dressée",_d_triangles:"Triangles croustillants",_d_fleur:"Fleur et pousses",_c_herbe:"Herbes",_c_poele:"Cuisson à la poêle",_c_champi:"Champignons",_vins:'Verre à vin',_bulles:'Raisin',_couteau:'Couteau',_ustensile:'Spatule',_outils:'Fouet',_feu:'Flamme',_rechauffe:'Micro-ondes'}],['c','Charcuterie',{_v_planche:"Planche de charcuterie",_v_saucisson:"Saucisson",_v_jambon:"Jambon",_v_saucisse:"Saucisse",_v_boudin:"Boudin",_v_terrine:"Terrine",_v_ballottine:"Ballottine",_v_rillettes:"Rillettes",_v_foiegras:"Foie gras",_v_lard:"Lard",_c_terrine:"Pâtés en croûte",_c_farce:"Farces"}],['p','Pâtisserie',{_patisserie:'Gâteau',_pain:'Blé',_matin:'Croissant',_p_creme:"Crèmes",_p_pate:"Pâtes à foncer",_p_tarte:"Tartes",_p_choco:"Chocolat",_p_glace:"Glaces"}],['r','Repères',{_livre:'Livre',_favoris:'Cœur',_savoirs:'Ampoule',_note:'Carnet',_label:'Médaille',_marche:'Parcours',_chimie:'Fiole',_temperatures:'Thermomètre',_minuteurs:'Minuteur',_quantites:'Balance',_horloge:'Horloge',_eclat:'Étincelles',_saisons:'Feuille',_hiver:'Flocon',_printemps:'Fleur',_ete:'Soleil',_automne:'Arbre',_lune:'Lune'}]];
 /* Ce que « Auto » donnera : le pictogramme du nom, sinon celui de sa catégorie ou du dossier qui le contient. */
@@ -198,7 +201,7 @@ const autoP=()=>{const c=[...(nm.pere||[]),lisNom()||nm.ouv||''],s=sans(c.at(-1)
 const metAuto=()=>{const b=$('dki').querySelector('.auto');if(b){const k=autoP();b.innerHTML=pic(k)+'<small>Auto</small>'}};
 function tableau(){const F1=FAMP.find(([k])=>k===nm.fam);$('dkg').innerHTML=[...FAMP.slice(0,4),['l','Légumes'],['f','Fruits'],['m','Mer'],['v','Viandes'],FAMP[4]].map(([k,t])=>`<button type="button" class="chip" data-g="${k}" aria-pressed="${k===nm.fam}">${t}</button>`).join('');
  const L=F1?Object.entries(F1[2]):PRODUITS.filter(x=>x.f===nm.fam).map(x=>[x.n,x.n]).sort((a,b)=>a[0].localeCompare(b[0],'fr'));
- $('dki').innerHTML=`<button type="button" class="auto" data-i="" aria-label="Automatique, d'après le nom" title="Automatique, d'après le nom" aria-pressed="${!nm.pic}"></button>`+L.filter(([k])=>Object.hasOwn(PIC,k)).map(([k,t])=>`<button type="button" data-i="${esc(k)}" aria-label="${esc(t)}" title="${esc(t)}" aria-pressed="${k===nm.pic}">${pic(k)}</button>`).join('');metAuto()}
+ $('dki').innerHTML=`<button type="button" class="auto" data-i="" aria-label="Auto, d'après le nom" title="Automatique, d'après le nom" aria-pressed="${!nm.pic}"></button>`+L.filter(([k])=>Object.hasOwn(PIC,k)).map(([k,t])=>`<button type="button" data-i="${esc(k)}" aria-label="${esc(t)}" title="${esc(t)}" aria-pressed="${k===nm.pic}">${pic(k)}</button>`).join('');metAuto()}
 const lisNom=()=>$('dkn').value.replace(/\//g,' ').replace(/\s+/g,' ').trim();
 function verifie(){const n=lisNom(),L=nm.pere?sous(parmi(range(nm.p),nm.pere),nm.pere.length):collections(nm.p).map(c=>c.nom),j=L.find(x=>sans(x)===sans(n)&&!(nm.m==='edit'&&x===nm.nom));
  $('dko').disabled=!n;$('dke').textContent=!j?'':nm.m==='edit'?`« ${j} » existe déjà : les fiches seront réunies.`:/neuf/.test(nm.m)?`« ${j} » existe déjà : les fiches choisies y seront rangées.`:`« ${j} » existe déjà : les fiches y seront rangées.`;$('dko').textContent=nm.m==='edit'?(j?'Réunir':'Enregistrer'):/neuf/.test(nm.m)?'Choisir les fiches':'Ranger ici';return j}
@@ -245,14 +248,14 @@ let frappe,encours;$('vn').oninput=()=>{clearTimeout(frappe);frappe=setTimeout(n
 /* La note est en haut de la fiche : quatre lignes au plus, « Voir la suite » au-delà, pour que « Cuisiner » reste à l'écran. b n'apparaît que si le texte dépasse. */
 const hautN=()=>{const t=$('vn');t.style.height='auto';t.style.height=t.scrollHeight+4+'px'};
 const coupeN=(p,b,o)=>{p.classList.toggle('cl',!o);b.hidden=!o&&p.scrollHeight<=p.clientHeight+2;b.textContent=o?'Réduire':'Voir la suite';b.setAttribute('aria-expanded',!!o)};
-function montreN(ecrit){const v=$('vn').value.trim(),z=$('vno');z.hidden=!v&&!ecrit;$('vna').hidden=!z.hidden;$('vn').hidden=!ecrit;$('vnt').hidden=!!ecrit;$('vnm').textContent=ecrit?'Terminé':'Modifier';$('vnm').setAttribute('aria-label',ecrit?'Terminer la note':'Modifier la note');
+function montreN(ecrit){const v=$('vn').value.trim(),z=$('vno');z.hidden=!v&&!ecrit;$('vna').hidden=!z.hidden;$('vn').hidden=!ecrit;$('vnt').hidden=!!ecrit;$('vnm').textContent=ecrit?'Terminé':'Modifier';$('vnm').setAttribute('aria-label',ecrit?'Terminé, fermer la note':'Modifier la note');
  if(ecrit){$('vnp').hidden=true;hautN();const t=$('vn');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}else{$('vnt').textContent=v;coupeN($('vnt'),$('vnp'))}}
 $('vna').onclick=()=>montreN(true);$('vnm').onclick=()=>{const e=$('vn').hidden;if(!e)noter();montreN(e);if(!e)($('vno').hidden?$('vna'):$('vnm')).focus({preventScroll:true})};
 $('vnp').onclick=()=>coupeN($('vnt'),$('vnp'),$('vnt').classList.contains('cl'));$('k-np').onclick=()=>coupeN($('k-nt'),$('k-np'),$('k-nt').classList.contains('cl'));
 /* La fiche ouverte vient de changer sur l'autre appareil. Une note en cours de frappe n'est jamais remplacée : ce qui arrive s'y ajoute. */
 function suitN(a,n){if(!$('dv').open)return;const av=a.note||'',ap=n.note||'',t=$('vn');$('vf').textContent=n.fav?'Retirer des favoris':'Mettre en favori';if(av===ap)return;const v=t.value,d=t.selectionStart,e=t.selectionEnd;t.value=v===av?ap:JUMEAU.fusion(av,v,ap);if(t.hidden)montreN();else{t.setSelectionRange(d,e);hautN()}if($('dc').open&&!$('k-no').hidden)rappelN(n)}
 /* Rappel dans la mise en place. La note en cours de frappe compte, même pas encore enregistrée. */
-const rappelN=f=>{const v=String((cur?.id===f?.id?$('vn').value:f?.note)||'').trim();$('k-no').hidden=!v;$('k-nt').textContent=v;if(v)coupeN($('k-nt'),$('k-np'))};
+const rappelN=f=>{const v=String((f&&cur?.id===f.id?$('vn').value:f?.note)||'').trim();$('k-no').hidden=!v;$('k-nt').textContent=v;if(v)coupeN($('k-nt'),$('k-np'))};
 addEventListener('resize',()=>{if($('dv').open&&!$('vnt').hidden&&$('vnt').classList.contains('cl'))coupeN($('vnt'),$('vnp'));if($('dc').open&&!$('k-no').hidden&&$('k-nt').classList.contains('cl'))coupeN($('k-nt'),$('k-np'))});addEventListener('visibilitychange',()=>{if(document.hidden)noter()});
 window.SAPERE_FIN=async()=>{document.activeElement?.blur?.();noter();await encours};
 async function voir(id){const f=F.find(x=>x.id===id);if(!f)return;noter();cur=f;$('dv').scrollTop=0;{const i=vue.indexOf(id);$('vp').disabled=i<1;$('vs').disabled=i<0||i>=vue.length-1}$('vt').textContent=f.titre;peint($('dv'),style(f));pose($('vi'),picF(f));$('vn').value=f.note||'';$('vf').textContent=f.fav?'Retirer des favoris':'Mettre en favori';$('va').hidden=f.projet!=='maurice';$('vd').hidden=!dl;$('ve').hidden=!!f.partage;$('vq').hidden=PA?.role!=='auteur';$('vq').textContent=f.prive?'Partager cette fiche':'Ne pas partager';$('pages').textContent='Chargement de la fiche…';allergenes(f);boutons(f);{const h=rangB(f);$('vb').innerHTML=h;$('vb').hidden=!h}if(!$('dv').open){$('dv').showModal();jeton=Date.now();history.pushState({fiche:jeton},'')}montreN();
@@ -407,6 +410,7 @@ const memes=(a,b)=>{if(a.byteLength!==b.byteLength)return false;a=new Uint8Array
 let nes=new Set,enRang=false,arret=false,enLecture=false;
 async function importer(files,lot){
  if(enRang||enLecture||$('dbl').open)return toast('Un ajout est déjà en cours. Attendez qu\'il se termine.');
+ if($('di').open)return toast('Terminez ou annulez d\'abord ce rangement, puis ajoutez ces fiches.');
  files=[...files].filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name));if(!files.length)return toast(lot?'Aucun PDF dans ce dossier.':'Seuls les fichiers PDF peuvent être ajoutés. Pour un dossier, passez par « Ajouter ».');
  if(!db||!assets)return toast(window.SAPERE?'Le livre n\'est pas encore ouvert. Réessayez dans un instant.':'L\'enregistrement n\'est pas disponible ici. Il faut être connecté à son compte Claude.');
  pend=[];nes=new Set;enLecture=true;let doubles=0;const memesL=[];const rates=[],etat=t=>{$('etat').hidden=false;$('etat').textContent=t;if(lot)toast(t)};$('add').disabled=true;
@@ -423,7 +427,7 @@ async function importer(files,lot){
 const jumelle=(p,pris=nes)=>p.edit?null:F.find(f=>f.id===p.id0)||F.find(f=>!pris.has(f.id)&&!f.partage&&f.projet===p.projet&&sans(f.titre)===sans(p.titre));
 const cibles=()=>{const pris=new Set(nes),m=new Map;for(const p of pend){const j=jumelle(p,pris);if(j)pris.add(j.id);m.set(p,j)}return m};
 /* ---- L11. Corbeille : une fiche supprimée ou remplacée y reste 30 jours, avec sa note et son favori. genre : s supprimée, r remplacée. ---- */
-let CORB=[];const nette=f=>{const{id,net,partage,...o}=f;return o};
+let CORB=[];const nette=f=>{const{id,net,netV,partage,...o}=f;return o};
 const corbeille=async(a,x)=>{if(!window.SAPERE_CORBEILLE)return{};const r=await window.SAPERE_CORBEILLE(a,x);CORB=r.liste;compteB();return r};
 const jette=async(f,genre)=>(await corbeille('jeter',{id:f.id,genre,fiche:nette(f)})).k;
 function compteB(){$('cbb').hidden=!db||!window.SAPERE_CORBEILLE;$('cbb').querySelector('small').textContent=CORB.length||''}
@@ -434,8 +438,8 @@ $('cbv').onclick=async()=>{const n=CORB.length;if($('cbv').textContent!=='Vider 
 /* Une fiche remplacée échange sa place avec la version du livre ; la note et le favori du livre ne bougent pas. Sinon, la fiche revient telle qu'elle était. */
 const VERS=['fichier','infos','texte','ingredients','pages','pdf','vignette'];
 $('cbl').onclick=async e=>{const b=e.target.closest('[data-k]');if(!b||$('cbl').inert)return;const x=CORB.find(y=>y.k===b.dataset.k);if(!x)return;$('cbl').inert=true;const f=x.fiche,j=F.find(y=>y.id===x.id);let dit;
- try{if(x.genre==='r'&&j){const k=await jette(j,'r'),o={maj:Date.now()};for(const c of VERS)o[c]=f[c]??'';try{await db.doc('fiches/'+j.id).update(o)}catch(er){await corbeille('retirer',{k}).catch(()=>{});throw er}Object.assign(F.find(y=>y.id===x.id)||j,o,{net:undefined});dit=`L'ancienne version de « ${j.titre} » est de retour. L'autre est dans la corbeille.`}
-  else{const id=j||!x.id?Date.now().toString(36)+Math.random().toString(36).slice(2,8):x.id,o={...f},c=segs(f)[0];if(F.some(y=>y.projet===f.projet&&sans(y.titre).trim()===sans(f.titre).trim()))o.titre=libre(f);if(F.some(y=>y.projet===f.projet&&segs(y)[0]===c)){const h=herite(f.projet,c);for(const q of['rang','coul'])if(h[q]!=null)o[q]=h[q];else delete o[q]}await db.doc('fiches/'+id).set(o);if(!F.some(y=>y.id===id))F.push({id,...o});dit=`« ${o.titre} » est de retour dans le livre.`}
+ try{if(x.genre==='r'&&j){const k=await jette(j,'r'),o={maj:Date.now()};for(const c of VERS)o[c]=f[c]??'';try{await db.doc('fiches/'+j.id).update(o)}catch(er){await corbeille('retirer',{k}).catch(()=>{});throw er}Object.assign(F.find(y=>y.id===x.id)||j,o);dit=`L'ancienne version de « ${j.titre} » est de retour. L'autre est dans la corbeille.`}
+  else{const id=j||!x.id?Date.now().toString(36)+Math.random().toString(36).slice(2,8):x.id,o=nette(f),c=segs(f)[0];if(F.some(y=>y.projet===f.projet&&sans(y.titre).trim()===sans(f.titre).trim()))o.titre=libre(f);if(F.some(y=>y.projet===f.projet&&segs(y)[0]===c)){const h=herite(f.projet,c);for(const q of['rang','coul'])if(h[q]!=null)o[q]=h[q];else delete o[q];const s=segs(f),av=String(f.pics||'').split('/'),k=joinP(s.map((_,i)=>{const d=s.slice(0,i+1);return parmi(range(f.projet),d).length?picoD(f.projet,d):av[i]}));if(k)o.pics=k;else delete o.pics}await db.doc('fiches/'+id).set(o);if(!F.some(y=>y.id===id))F.push({id,...o});dit=`« ${o.titre} » est de retour dans le livre.`}
   await corbeille('retirer',{k:x.k});tout();toast(dit)}catch(er){toast('La fiche n\'est pas remise : '+er.message)}
  $('cbl').inert=false;dessineB();$('cbx').focus()};
 /* L10. Une fiche déjà dans le livre n'est jamais remplacée sans demander. p.choix garde l'identifiant de celle qu'Arthur accepte de remplacer ; « Garder les deux » donne un titre libre à la nouvelle. */
@@ -482,14 +486,14 @@ const arbre=p=>[...new Set([...chemins(p),...pend.filter(x=>x.projet===p).flatMa
 function choisirPlace(l){if(!l.length)return;const p=l[0],d=ou(p);PL={l,p:p.projet,ouv:new Set(d?[d.split('/')[0]]:[]),neuf:null};$('qd').value='';$('drt').textContent=l.length>1?`Où ranger ces ${l.length} fiches ?`:'Où ranger cette fiche ?';places();$('dr').showModal();$('dr').scrollTop=0;$('drl').querySelector('[aria-current]')?.scrollIntoView({block:'center'})}
 function places(){const{l,p}=PL,T=arbre(p),ici=l.every(x=>x.projet===p&&ou(x)===ou(l[0]))?ou(l[0]):null,q=sans($('qd').value.trim()).split(/\s+/).filter(Boolean),nb=d=>parmi(range(p),d.split('/')).length;
  $('drp').innerHTML=Object.entries(PARTS).map(([k,v])=>`<button class="chip" data-p="${k}" aria-pressed="${k===p}">${pic(v[2])}${v[0]}</button>`).join('');
- const der=q.length?[]:ls.get('places',[]).filter(x=>Array.isArray(x)&&x[0]===p&&T.includes(x[1])).slice(0,3),but=d=>lieu(p,d,`data-d="${esc(d)}"`,'');
+ const der=q.length?[]:listeG('places').filter(x=>Array.isArray(x)&&x[0]===p&&T.includes(x[1])).slice(0,3),but=d=>lieu(p,d,`data-d="${esc(d)}"`,'');
  const form=c=>`<form class="nd" data-c="${esc(c)}"><label>Nom du nouveau dossier<input name="n" maxlength="60" autocomplete="off"></label>${c&&T.some(d=>d.startsWith(c+'/'))?`<label>Dans<select name="s">${T.filter(d=>d===c||d.startsWith(c+'/')).map(d=>`<option value="${esc(d)}">${esc(d.split('/').join(' › '))}</option>`).join('')}</select></label>`:''}<div class="row"><button class="b p">Créer et ranger ici</button><button class="b" type="button" data-x>Annuler</button></div></form>`;
  if(q.length){const r=T.filter(d=>q.every(m=>sans(d).includes(m))).sort((a,b)=>q.every(m=>sans(b.split('/').pop()).includes(m))-q.every(m=>sans(a.split('/').pop()).includes(m)));$('drl').innerHTML=r.length?`<div class="der">${r.map(but).join('')}</div>`:'<p class="card mut">Aucun dossier à ce nom. Effacez la recherche pour en créer un.</p>';return}
  const ord=collections(p).map(c=>c.nom),cs=[...new Set(T.map(d=>d.split('/')[0]))].sort((a,b)=>(ord.indexOf(a)+1||1e3)-(ord.indexOf(b)+1||1e3));
  $('drl').innerHTML=(der.length?`<p class="h5">Derniers choix</p><div class="der">${der.map(x=>but(x[1])).join('')}</div>`:'')+cs.map(c=>{const k=styleS(p,[c]),o=PL.ouv.has(c),li=(d,t,x='')=>`<button class="so${x}" data-d="${esc(d)}"${d===ici?' aria-current="true"':''}><span>${esc(t)}</span><small>${nb(d)||''}</small></button>`;
   return`<div class="co2" data-f style="${teint(k)}"><button class="t" data-o="${esc(c)}" aria-expanded="${o}">${picC(k)}<span>${esc(c)}</span><small>${nb(c)||''}</small>${o?BASS:CHEV}</button>${o?`<button class="so" data-d="${esc(c)}"${c===ici?' aria-current="true"':''}><span>Directement dans ${esc(c)}</span></button>`+T.filter(d=>d.startsWith(c+'/')).sort((a,b)=>a.split('/').join('\u0001').localeCompare(b.split('/').join('\u0001'),'fr')).map(d=>li(d,d.split('/').pop(),' n'+Math.min(4,d.split('/').length))).join('')+(PL.neuf===c?form(c):`<button class="so pl" data-n="${esc(c)}"><span>Nouveau dossier dans ${esc(c)}</span></button>`):''}</div>`}).join('')+(PL.neuf===''?`<div class="co2">${form('')}</div>`:'<button class="so pl" data-n=""><span>Nouvelle collection</span></button>')}
 function range1(d){const{l,p}=PL;for(const x of l){x.categorie=catDe(p,d,x.projet===p?x.categorie:'')||d.split('/').pop();x.projet=p;x.dossier=d}
- ls.set('places',[[p,d],...ls.get('places',[]).filter(x=>Array.isArray(x)&&(x[0]!==p||x[1]!==d))].slice(0,12));$('dr').close();coches.clear();const y=$('di').scrollTop;revue();$('di').scrollTop=y;$('il').querySelector(`.rf[data-i="${pend.indexOf(l[0])}"] .lieu`)?.focus({preventScroll:true})}
+ ls.set('places',[[p,d],...listeG('places').filter(x=>Array.isArray(x)&&(x[0]!==p||x[1]!==d))].slice(0,12));$('dr').close();coches.clear();const y=$('di').scrollTop;revue();$('di').scrollTop=y;$('il').querySelector(`.rf[data-i="${pend.indexOf(l[0])}"] .lieu`)?.focus({preventScroll:true})}
 $('drx').onclick=()=>$('dr').close();$('qd').oninput=places;$('drp').onclick=e=>{const b=e.target.closest('button');if(b){PL.p=b.dataset.p;PL.neuf=null;PL.ouv.clear();places()}};
 $('drl').onclick=e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;if('x'in D){PL.neuf=null;return places()}if('d'in D)return range1(D.d);
  if('o'in D){PL.neuf=null;PL.ouv.has(D.o)?PL.ouv.delete(D.o):PL.ouv.add(D.o);places();A('[data-o]',$('drl')).find(x=>x.dataset.o===D.o)?.focus({preventScroll:true});return}
@@ -519,7 +523,7 @@ async function guette(){if(!window.SAPERE_GUET||flaire1||enRang||enLecture||!db)
    if(!x){await window.SAPERE_GUET('vus',{[t.sha]:t.fiches?'ecarte':'non'});continue}
    x.guet=t;if(ancienne(x)){await window.SAPERE_GUET('vus',{[t.sha]:'vieux'});continue}
    TR.set(t.sha,x);encartT();await new Promise(r=>setTimeout(r,30))}}catch{}finally{flaire1=false;encartT()}}
-function ecarte(p){window.SAPERE_GUET('vus',{[p.guet.sha]:'ecarte'}).catch(e=>toast(e.message));TR.delete(p.guet.sha);pend=pend.filter(x=>x!==p);coches.delete(p);if(titreO===p)titreO=null;encartT();if(pend.length)revue();else $('di').close();toast(`« ${p.titre} » est laissée de côté. « Ajouter » permet de la reprendre.`)}
+function ecarte(p){const o=TR.get(p.guet.sha)||p,L=[p.guet.sha,...[...TR].filter(([,t])=>cleT(t)===cleT(o)&&t.guet.quand<=o.guet.quand).map(([h])=>h)];window.SAPERE_GUET('vus',Object.fromEntries(L.map(h=>[h,'ecarte']))).catch(e=>toast(e.message));for(const h of L){URL.revokeObjectURL(TR.get(h)?.guet.vu);TR.delete(h)}pend=pend.filter(x=>x!==p);coches.delete(p);if(titreO===p)titreO=null;encartT();if(pend.length)revue();else $('di').close();toast(`« ${p.titre} » est laissée de côté. « Ajouter » permet de la reprendre.`)}
 $('nvo').onclick=async()=>{if(enRang||enLecture||$('dbl').open)return toast('Un ajout est déjà en cours. Attendez qu\'il se termine.');nes=new Set;pend=trouvees().map(t=>({...t}));for(const p of pend)p.dossier=placeT(p);if(!pend.length)return;if(await demande())revue(false);else pend=[]};
 $('nvp').onclick=()=>{for(const h of TR.keys())remis.add(h);encartT();toast('Elles seront proposées à la prochaine ouverture de Sapere.')};
 /* Fenêtre « Dossiers surveillés » */
@@ -548,7 +552,7 @@ $('idel').onclick=async()=>{const b=$('idel');if(b.textContent!=='Confirmer la s
 $('add').onclick=$('add2').onclick=$('cta').onclick=()=>window.SAPERE_DOSSIER?$('da').showModal():$('file').click();$('dax').onclick=()=>$('da').close();$('da2').onclick=()=>{$('da').close();$('file').click()};
 $('da1').onclick=async()=>{$('da').close();try{const l=await window.SAPERE_DOSSIER();if(l)importer(l,true)}catch(e){toast(e.message)}};$('file').onchange=e=>{importer(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('over')});addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('over')});
-addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');if(e.dataTransfer.files.length){location.hash='livre';importer(e.dataTransfer.files)}});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');if(e.dataTransfer.files.length){if(!$('di').open)location.hash='livre';importer(e.dataTransfer.files)}});
 
 /* ---- saisons ---- */
 const FAM={l:["Légumes","_legumes"],f:["Fruits","_fruits"],v:["Viandes et gibier","_viande"],m:["Produits de la mer","_mer"]};
@@ -559,7 +563,9 @@ const nettoie=s=>s.toLowerCase().replace(/huile[^\n]*? ou (?:de |d['’])(?:noix
 const nettoieV=s=>s.toLowerCase().replace(/(?:fonds?|jus|bouillons?|graisse|gélatine|glace)(?: (?:brun|blanc|clair|lié|corsé))? (?:de |d')\p{L}+/gu,' ');
 /* Texte où chercher les produits, titre en première ligne. « Céleri » seul veut dire céleri-branche, sauf si la fiche parle de céleri-rave : c'est alors lui. « Branche de céleri » reste une branche. */
 const texteP=f=>{const s=f.titre+'\n'+(f.ingredients||(f.projet==='maurice'?f.texte:''));return/céleris?[- ]raves?(?!\p{L})/iu.test(s)?s.replace(/céleris?[- ]raves?(?!\p{L})/giu,'céleri-rave').replace(/(?<!(?:branches?|côtes?|tiges?) de )céleris?(?!\p{L}|[- ](?:raves?|branches?)(?!\p{L}))/giu,'céleri-rave'):s};
-const avec=p=>{const r=p.r??=motif(p),e=p.f==='v'||/^Pomme de terre/.test(p.n);return F.filter(f=>{if(f.projet==='marius')return false;const s=texteP(f);return r.test(e?f.netV??=nettoieV(s):f.net??=nettoie(s))})};
+/* Produits trouvés dans chaque fiche, gardés tant que son titre et ses ingrédients ne changent pas. Jamais sur la fiche : elle serait enregistrée avec. */
+const VUP=new Map,produitsF=f=>{const s=f.titre+'\n'+(f.ingredients||(f.projet==='maurice'?f.texte:''));let c=VUP.get(f.id);if(c?.s!==s)VUP.set(f.id,c={s,r:new Map});return c};
+const avec=p=>{const r=p.r??=motif(p),e=p.f==='v'||/^Pomme de terre/.test(p.n);return F.filter(f=>{if(f.projet==='marius')return false;const c=produitsF(f);let v=c.r.get(p);if(v===undefined){c.t??=texteP(f);c.r.set(p,v=r.test(e?c.v??=nettoieV(c.t):c.n??=nettoie(c.t)))}return v})};
 const CLE=['janv.','févr.','mars','avril','mai','juin','juil.','août','sept.','oct.','nov.','déc.'],suit=m=>m%12+1,prec=m=>(m+10)%12+1;
 let MAI=new Date().getMonth()+1;
 /* L'appli reste ouverte des jours, surtout au téléphone : le mois en cours suit le calendrier. */
@@ -580,7 +586,7 @@ function tourne(n,saison){const r=$('mois');
  r.querySelector('.fl path').style.fill=TEINTES[sais(mois)[0]][1];r.querySelector('.fl text').textContent=maj1(MO[mois-1]);{const c=r.querySelector('.ce');c.innerHTML=`<g class="lis">${PIC[saison]}</g>`+PIC[saison];c.style.setProperty('--c',trait(saison))}r.querySelector('.nb').textContent=pl(n,'produit');
  r.setAttribute('aria-valuenow',mois);r.setAttribute('aria-valuetext',MO[mois-1]+', '+pl(n,'produit'))}
 const choisis=m=>{m=(m+11)%12+1;if(m!==mois){mois=m;saisons()}};
-let vieuxS=true;function saisons(){vieuxS=false;
+let vieuxS=true;const saisons=()=>tient(saisons1);function saisons1(){vieuxS=false;
  const q=sans($('qp').value.trim()),ok=p=>(!fam||p.f===fam)&&(!q||sans(p.n+' '+(p.x||'')).includes(q)),an=affi==='annee',s=sais(mois);
  const S=PRODUITS.filter(p=>p.m.includes(mois)),deb=p=>!p.m.includes(prec(mois)),fin=p=>!p.m.includes(suit(mois)),nom=l=>l.slice(0,6).map(p=>court(p).toLowerCase()).join(', ');
  const D=S.filter(p=>(fam||'lf').includes(p.f)&&deb(p)),Z=S.filter(p=>(fam||'lf').includes(p.f)&&fin(p));
@@ -655,7 +661,7 @@ const ecr=(n,u='',k)=>{const a=p=>Math.round(n*p)/p,g=/^\s*(?:kg|l|litres?)$/i.t
 const FRAC={'½':.5,'¼':.25,'¾':.75,'⅓':1/3,'⅔':2/3},NB='(?:\\d+\\/\\d+|(?:\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+|\\d+)(?:[.,]\\d+)?(?:\\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔])';
 const UN='(?:kg|mg|g|grammes?|ml|cl|dl|l|litres?|cuillères?(?: à | rases? à )(?:soupe|café)|cuillerées?(?: à (?:soupe|café))?|c\\.? ?à ?\\.?[sc]\\.?|pincées?|gousses?|feuilles?|branches?|brins?|sachets?|tranches?|bottes?|pièces?|tours?|traits?|gouttes?)(?![\\p{L}])';
 const val=s=>{const f=s.match(/[½¼¾⅓⅔]/),x=s.replace(/[½¼¾⅓⅔]/,'').trim();if(x.includes('/')){const[a,b]=x.split('/');return a/b}return(x?nbr(x):0)+(f?FRAC[f[0]]:0)};
-const R1=new RegExp('^('+NB+')(?:\\s*(?:à|-|–|ou)\\s*('+NB+'))?\\s*('+UN+')?\\s*(.*)$','iu'),R2=new RegExp('^([\\p{L}][^:]*?)\\s*:\\s*('+NB+'.*)$','u'),POIDS='(?:kg|g|ml|cl|dl|l|œufs?|jaunes?|blancs?)(?![\\p{L}\\d])',R3=new RegExp('(?<![\\p{L}\\d.,])('+NB+')(\\s*)','gu'),
+const R1=new RegExp('^('+NB+')(?:\\s*(?:à|-|–|ou)\\s*('+NB+'))?\\s*('+UN+')?\\s*(.*)$','iu'),R2=new RegExp('^([\\p{L}][^:]*?)\\s*:\\s*('+NB+'.*)$','u'),POIDS='(?:kg|g|ml|cl|dl|l|œufs?|jaunes?|blancs?)(?![\\p{L}\\d])',
  UPOIDS=new RegExp('^'+POIDS,'iu'),PARL='par (?:litre|l|kg|kilo|kilogramme|personne|pièce|portion|part)(?![\\p{L}])',RATIO=new RegExp('^(?:'+NB+')\\s*(?:%|parts? (?:de |d[\'’])|(?:[^,;()\\d]*\\s)?'+PARL+')','iu'),PAR=new RegExp('^[^,;()\\d]*\\s'+PARL,'iu'),
  COMPTE=new RegExp('(?:^|[\\s(])(?:'+NB+'|une?|deux|trois|quatre|cinq|six|huit|dix|douze)\\s+(?!'+POIDS+')[\\p{L}\'’ -]+?\\s(?:de |d[\'’])(?:environ )?$','iu');
 const TITRE=/^(pour|pâte|crème|garniture|appareil|sauce|finition|montage|décor|biscuit|sirop|ganache|glaçage|marinade|farce|accompagnement|levain|poolish|dorure|insert|mousse|bouillon|jus)\b/i;
@@ -669,16 +675,20 @@ const accord=(u,n)=>/^(kg|mg|g|ml|cl|dl|l|c\b.*)$/i.test(u)||!u?u:/^(cuill\S*)(.
 // Quand la ligne compte des pièces, « de 150 g » est le poids d'une pièce : il ne change pas.
 const compteP=u=>!/^(?:(?:kg|mg|g|ml|cl|dl|l)$|gramm|litre)/i.test(u||'');
 // Un second ingrédient sur la même ligne suit aussi : « et 1 botte d'aneth », « soit 8 pièces », « (1 poulet de 1,9 kg) », où le poids d'un poulet reste le même.
-const HORS=/^(?:cm|mm|m|min|mn|h|s|j|e|er|ème|fois|heures?|minutes?|secondes?|jours?|mois|étages?)(?!\p{L})/iu,plus=(m,a,n)=>a<2&&n>=2&&!/[sxz]$/i.test(m)?m+(/(?:eau|eu)$/i.test(m)?'x':'s'):m;
-const ajuste=(t,k,u='g')=>k===1?t:t.replace(new RegExp(R3.source+'([\\p{L}]*)','gu'),(x,n,e,mot,i)=>{const av=t.slice(0,i),ap=t.slice(i+n.length+e.length),v=val(n);
- if(UPOIDS.test(ap)){if(COMPTE.test(av)||compteP(u)&&/(?:^|\s)(?:de |d['’])(?:environ )?$/i.test(av)&&!av.includes('(')||PAR.test(ap))return x;const p=/^(?:œuf|jaune|blanc)/i.test(mot);return ecr(v*k,p?'':mot,k)+e+(p?plus(mot,v,v*k):mot)}
- if(!mot||HORS.test(ap)||!/(?:(?:^|\s)(?:et|soit|plus|\+)\s+|\()(?:environ |soit )?$/i.test(av)||PAR.test(ap))return x;return ecr(v*k,'',k)+e+plus(mot,v,v*k)});
+const HORS=/^(?:cm|mm|m|min|mn|h|s|j|e|er|ème|fois|heures?|minutes?|secondes?|jours?|nuits?|semaines?|mois|ans?|étages?|par)(?!\p{L})/iu,plus=(m,a,n)=>a<2&&n>=2&&!/[sxz]$/i.test(m)?m+(/(?:eau|eu)$/i.test(m)?'x':'s'):m;
+// « 5 à 6 gousses » : les deux nombres suivent. « soit une demi-pomme » aussi.
+const R4=new RegExp('(?<![\\p{L}\\d.,])('+NB+')(?:(\\s*(?:à|ou|-|–)\\s*)('+NB+'))?(\\s*)([\\p{L}]*)','gu');
+const ajuste=(t,k,u='g')=>k===1?t:t.replace(R4,(x,n,m,n2,e,mot,i)=>{const av=t.slice(0,i),ap=t.slice(i+x.length-mot.length),v=val(n2||n),dit=w=>ecr(val(n)*k,w,k)+(n2?m+ecr(v*k,w,k):'')+e;
+ if(UPOIDS.test(ap)){if(COMPTE.test(av)||compteP(u)&&/(?:^|\s)(?:de |d['’])(?:environ )?$/i.test(av)&&!av.includes('(')||PAR.test(' '+ap))return x;const p=/^(?:œuf|jaune|blanc)/i.test(mot);return dit(p?'':mot)+(p?plus(mot,v,v*k):mot)}
+ if(!mot||HORS.test(ap)||!/(?:(?:^|\s)(?:et|soit|plus|\+)\s+|\(|,\s+)(?:environ |soit )?$/i.test(av)||PAR.test(ap))return x;return dit('')+plus(mot,v,v*k)})
+ .replace(/((?:^|\s)soit (?:environ )?|\((?:environ |soit )?)une? demi[- ](?!heure|journée)(\p{L}+)/giu,(x,a,mot)=>a+ecr(k/2,'',k)+' '+plus(mot,.5,k/2));
 /* Une remarque (« Beurre : environ 200 g clarifié ») suit les portions, phrase par phrase. Une proportion ou une dose « par litre », « par tuile » ne change pas. */
 const FIXE=/(?<!\p{L})(?:proportions?|parts?|par (?!rapport|exemple|ailleurs|dessus|dessous|contre)\p{L}+)(?!\p{L})/iu,remarque=(t,k)=>k===1?t:t.split(/(?<=[.;])(?=\s)/).map(p=>FIXE.test(p)?p:ajuste(p,k)).join('');
 /* Toutes les lignes d'une liste : une ligne restée en suspens reprend la suivante, et un intitulé sans quantité devient un titre quand des quantités le suivent. */
 const DENREE=/^(?:sel|poivre|huile|beurre|eau|sucre|farine|piment|muscade|quelques|un peu|fleur)(?!\p{L})/iu;
-function lignes(t){const o=[];for(const l of t.split('\n').map(l=>l.trim()).filter(Boolean))o.length&&PENDANT.test(o.at(-1))?o[o.length-1]+=' '+l:o.push(l);const R=o.map(ligne);
- return R.map((r,i)=>r.no&&R[i+1]?.v!=null&&/^\p{Lu}[^\d.]*(?:\(environ [^)]*\))?$/u.test(r.no)&&r.no.length<60&&(!i||!DENREE.test(r.no))?{ti:r.no}:r)}
+const INTITULE=/^(?:assaisonnement|cuisson|coloration|mouillement|liaison|crémage|réduction|dressage)(?: \([^)]*\))?$/i,COUPEE=(a,l)=>a.length>=40&&!/^\d|[.;:!?]$/.test(a)&&/^\p{Lu}[\p{L}-]*\.$/u.test(l);
+function lignes(t){const o=[];for(const l of t.split('\n').map(l=>l.trim()).filter(Boolean))o.length&&(PENDANT.test(o.at(-1))||COUPEE(o.at(-1),l))?o[o.length-1]+=' '+l:o.push(l);const R=o.map(ligne);
+ return R.map((r,i)=>r.no&&R[i+1]&&!R[i+1].ti&&INTITULE.test(r.no)?{ti:r.no}:r.no&&R[i+1]?.v!=null&&/^\p{Lu}[^\d.]*(?:\(environ [^)]*\))?$/u.test(r.no)&&r.no.length<60&&(!i||!DENREE.test(r.no))?{ti:r.no}:r)}
 const oeufs=(r,k)=>{const n=r.v*k;if(r.u||r.w||Math.abs(n-Math.round(n))<.05)return'';const g=/^jaunes?\b/i.test(r.nom)?20:/^blancs?\b/i.test(r.nom)?30:/^œufs?\b/i.test(r.nom)?50:0;return g?`<small>Environ ${Math.round(n*g)} g, à ${g} g pièce</small>`:''};
 /* Rendement annoncé dans le bandeau : « 20 tuiles », « Pour 8 personnes ». */
 function rendement(f){for(const s of String(f.infos||'').split('·')){if(/\d\s*(min|h|°|%|kcal|j)(?![\p{L}])/iu.test(s))continue;const m=s.match(/((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?)(?:\s*à\s*\d+)?\s+([\p{L}]+)/u);if(m)return[m[1],m[2]]}return['1','recette']}
@@ -692,7 +702,7 @@ const libQ=(q,un)=>!q||un==='recette'?'':pluriel(q,un);
 function migre(){if(!aMigrer||!F.length)return;aMigrer=false;const o=suivi();let n=0;for(const i in o)if(MOULE.test(o[i].l||'')){const f=F.find(f=>f.id===i),[q,un]=f?rendement(f):['1','recette'];o[i].l=o[i].k>0?libQ(fmtQ(nbr(q)*o[i].k),un):'';n++}if(n)ls.set('cuisine',o);
  if(S.mig){delete S.mig;const f=F.find(f=>f.id===S.id);if(f){[S.q1,S.un]=rendement(f);S.q2=fmtQ(nbr(S.q1)*S.k)}calc()}}
 /* Fenêtre de choix : recherche, trois dernières recettes, puis une collection à déplier à la fois. */
-const recents=()=>ls.get('recettes',[]).map(i=>F.find(f=>f.id===i)).filter(Boolean).slice(0,3);
+const listeG=k=>{const l=ls.get(k,[]);return Array.isArray(l)?l:[]},recents=()=>listeG('recettes').map(i=>F.find(f=>f.id===i)).filter(Boolean).slice(0,3);
 function choix(){if(!$('dq').open)return;const q=sans($('qr').value.trim()).split(/\s+/).filter(Boolean),R=range('maurice').concat(range('marcel').filter(f=>f.ingredients)),
  bt=(f,s)=>`<button data-id="${esc(f.id)}" data-f style="${teint(style(f))}" aria-pressed="${S.id===f.id}">${pic(picF(f))}<span>${esc(f.titre)}${s?`<small>${esc(s)}</small>`:''}</span></button>`,ou=f=>clair(dos(f)),tete=f=>f.projet==='marcel'?'Savoirs':segs(f)[0]||'Autres';
  if(!R.length)return $('cl').innerHTML='<p class="mut">Les recettes rangées dans le livre apparaîtront ici. En attendant, vous pouvez lire un PDF ou coller une liste.</p>';
@@ -707,7 +717,7 @@ async function complete(f){let R;try{R=await lisEtapes(f)}catch{return}if(!R?.pl
 /* Une recette déjà ouverte en cuisine garde les portions qu'on y a choisies, et inversement. */
 function repriseK(f){const a=suivi()[f.id];if(a?.pdf===f.pdf&&a.k>0&&isFinite(a.k)&&a.k!==1)facteur(a.k)}
 function memoK(){const o=suivi(),a=S.id&&o[S.id];if(a&&S.k>0&&isFinite(S.k)){a.k=S.k;a.l=libQ(S.q2,S.un);ls.set('cuisine',o)}}
-async function charge(f){ls.set('recettes',[f.id,...ls.get('recettes',[]).filter(i=>i!==f.id)].slice(0,8));const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});if(f.projet==='maurice'&&f.ingredients&&f.pdf)complete(f);repriseK(f);
+async function charge(f){ls.set('recettes',[f.id,...listeG('recettes').filter(i=>i!==f.id)].slice(0,8));const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:f.ingredients||'',q1:n,un});if(f.projet==='maurice'&&f.ingredients&&f.pdf)complete(f);repriseK(f);
  if(!f.ingredients&&f.pdf){$('ri').textContent='Lecture des ingrédients…';try{const x=await lire(new File([await octets(f)],'x.pdf'));if(x.ingredients){f.infos||=x.infos;f.partage?f.ingredients=x.ingredients:maj(f,{ingredients:x.ingredients});if(S.id===f.id){const[n,un]=rendement(f);prend({id:f.id,nom:f.titre,ing:x.ingredients,q1:n,un});repriseK(f)}return}}catch{}if(S.id===f.id){calc();montre()}}}
 $('cl').onclick=e=>{const b=e.target.closest('button');if(b){$('dq').close();charge(F.find(f=>f.id===b.dataset.id));scrollTo(0,0)}};
 const montre=()=>{$('ing').hidden=false;$('corr').setAttribute('aria-expanded',true)};
@@ -766,10 +776,10 @@ const nomme=m=>'Minuteur '+(m<60||m%60&&m<90?m+' min':(m/60|0)+' h'+(m%60?' '+m%
 /* Durées récentes, relancées d'un geste. Celles des étapes d'une recette et des repères de la page n'y sont pas. */
 function retient(n,m){n=n===nomme(m)?'':n;if(!Number.isInteger(m)||m<1||A('button[data-t]').some(b=>b.dataset.nom===n&&+b.dataset.t===m))return;ls.set('durees',[{n,m},...recentes().filter(x=>x.n!==n||x.m!==m)].slice(0,5));durees()}
 const recentes=()=>{const l=ls.get('durees',[]);return Array.isArray(l)?l.filter(x=>x&&typeof x.n==='string'&&x.m>0&&x.m<=1440):[]};
-function durees(){const l=recentes();$('rcs').hidden=!l.length;$('rcl').innerHTML=l.map((x,i)=>`<button class="chip" data-r="${i}">${pic('_reprise')}${x.n?esc(x.n)+', ':''}<b>${enH(x.m)}</b></button>`).join('')}
+const durees=()=>tient(durees1);function durees1(){const l=recentes();$('rcs').hidden=!l.length;$('rcl').innerHTML=l.map((x,i)=>`<button class="chip" data-r="${i}">${pic('_reprise')}${x.n?esc(x.n)+', ':''}<b>${enH(x.m)}</b></button>`).join('')}
 function lance(n,m,r){if(!(m>0)||m>1440)return toast('Indiquez une durée entre 1 minute et 24 heures');son();if(!r)retient(n||nomme(m),m);M.push({id:Date.now()+Math.random(),n:n||nomme(m),fin:Date.now()+m*6e4,d:m*60,...(r?{r}:{})});sauve();minut();$('tm').lastChild.scrollIntoView({block:'nearest',behavior:'smooth'})}
 const CRAYON='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/></svg>';
-function minut(){/* Un nom en cours de frappe est gardé quand la page se redessine. */const act=document.activeElement?.matches?.('#tm input')?document.activeElement:null,qui=act?.closest('.tm').dataset.id;if(act)renomme(act);
+const minut=()=>tient(minut1);function minut1(){/* Un nom en cours de frappe est gardé quand la page se redessine. */const act=document.activeElement?.matches?.('#tm input')?document.activeElement:null,qui=act?.closest('.tm').dataset.id;if(act)renomme(act);
  $('tm').classList.toggle('solo',M.length===1);$('tm').innerHTML=M.map(t=>`<div class="tm" data-id="${t.id}"><label class="no1"><input value="${esc(t.n)}" aria-label="Nom du minuteur" maxlength="60">${CRAYON}</label><div class="an"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90"/><circle cx="100" cy="100" r="90" pathLength="100"/></svg><div><output></output><span data-h></span></div></div><div class="bs"><button class="b" data-a="p">${t.pause!=null?'Reprendre':'Pause'}</button><button class="b" data-a="u">+ 1 min</button><button class="b" data-a="x">${reste(t)>0?'Arrêter':'Retirer'}</button></div></div>`).join('');if(qui){const c=[...$('tm').children].find(c=>c.dataset.id===qui)?.querySelector('input');c?.focus({preventScroll:true});c?.setSelectionRange(c.value.length,c.value.length)}tic()}
 function tic(){for(const c of $('tm').children){const t=M.find(x=>x.id==c.dataset.id);if(!t)continue;const r=reste(t),o=c.querySelector('output'),h=r>0?hms(r):'Terminé';t.d??=Math.max(r,60);o.textContent=h;o.className=h.length>5?'lg':'';c.classList.toggle('fin',r<=0);const a=r>0?Math.min(100,r/t.d*100):100;c.querySelectorAll('circle')[1].style.strokeDasharray=a+' 100';c.querySelector('[data-h]').textContent=t.pause!=null?'En pause':(r>0?'Fin à ':'à ')+new Date(t.fin).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
  {const p=[...M].sort((a,b)=>reste(a)-reste(b)).find(t=>t.pause==null);$('mini').hidden=$('mini2').hidden=!p;if(p){$('mini2').children[1].textContent=reste(p)>0?hms(reste(p)):'Terminé';$('mini2').setAttribute('aria-label','Ouvrir le minuteur, '+$('mini2').children[1].textContent);$('mini').children[1].textContent=p.n;$('mini').children[2].textContent=reste(p)>0?hms(reste(p)):'Terminé'}}
@@ -778,8 +788,10 @@ function tic(){for(const c of $('tm').children){const t=M.find(x=>x.id==c.datase
  for(const[i,f]of SONNE)if(Date.now()>f||!M.some(t=>t.id===i&&reste(t)<=0))SONNE.delete(i);if(SONNE.size){if(window.SAPERE==='win')son();if(Date.now()-(tic.b||0)>1450){tic.b=Date.now();bip()}}else if(!$('sonne').hidden)tait();sonnerie()}
  cuisineTic()}
 setInterval(tic,500);
-$('tf').onsubmit=e=>{e.preventDefault();lance('',Math.round(nbr($('tv').value)))};
-A('[data-u]').forEach(b=>b.onclick=()=>{const v=Math.round(nbr($('tv').value))||0,s=+b.dataset.u,p=v+(s<0?-1:0)<10?1:v+(s<0?-1:0)<60?5:15;$('tv').value=Math.min(1440,Math.max(1,s>0?(Math.floor(v/p)+1)*p:(Math.ceil(v/p)-1)*p))+' min'});$('tv').onfocus=()=>$('tv').select();$('tv').onchange=()=>{const v=Math.round(nbr($('tv').value));if(v>0)$('tv').value=v+' min'};
+/* « 90 », « 90 min », « 1 h 30 », « 1,5 h » : en minutes. Le reste (« 30 s », « 1:30 ») ne se devine pas : NaN, et rien ne démarre. */
+const dureeT=t=>{const s=sans(String(t)).replace(/\s+/g,' ').trim(),h=s.match(/^(\d+(?:[.,]\d+)?) ?h(?:eures?)?(?: ?(\d{1,2}) ?(?:min(?:utes?)?|mn|m)?)?$/),m=s.match(/^(\d+(?:[.,]\d+)?) ?(?:min(?:utes?)?|mn|m)?$/);return Math.round(h?nbr(h[1])*60+ +(h[2]||0):m?nbr(m[1]):NaN)};
+$('tf').onsubmit=e=>{e.preventDefault();lance('',dureeT($('tv').value))};
+A('[data-u]').forEach(b=>b.onclick=()=>{const v=dureeT($('tv').value)||0,s=+b.dataset.u,p=v+(s<0?-1:0)<10?1:v+(s<0?-1:0)<60?5:15;$('tv').value=Math.min(1440,Math.max(1,s>0?(Math.floor(v/p)+1)*p:(Math.ceil(v/p)-1)*p))+' min'});$('tv').onfocus=()=>$('tv').select();$('tv').onchange=()=>{const v=dureeT($('tv').value);if(v>0)$('tv').value=v+' min'};
 A('button[data-t]').forEach(b=>b.onclick=()=>lance(b.dataset.nom,+b.dataset.t));
 const renomme=c=>{const t=M.find(x=>x.id==c.closest('.tm')?.dataset.id);if(!t)return;const m=Math.round(t.d/60),n=c.value.trim()||nomme(m);c.value=n;if(n===t.n)return;const av=t.n===nomme(m)?'':t.n;t.n=n;sauve();if(!t.r&&!t.plus){ls.set('durees',recentes().filter(x=>x.n!==av||x.m!==m));retient(n,m);durees()}};
 $('tm').onchange=e=>renomme(e.target);$('tm').addEventListener('focusin',e=>{if(e.target.tagName==='INPUT')e.target.select()});$('tm').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()};
@@ -796,7 +808,7 @@ $('te').innerHTML=TEMPS.map(([t,d])=>{const m=t.match(/^(\S+ °C) (.*)/);return`
 
 /* ---- cuissons ---- */
 /* Toucher un produit, puis un morceau : la température à cœur de chaque cuisson. Les valeurs et leurs sources sont dans data.js. */
-let cuit=ls.get('cuisson',{});if(!CUISSONS[cuit?.p]?.m[cuit.m])cuit={p:0,m:0};
+let cuit=ls.get('cuisson',{});if(!Number.isInteger(cuit?.p)||!CUISSONS[cuit.p]?.m[cuit.m]?.d)cuit={p:0,m:0};
 function cuissons(){const P=CUISSONS[cuit.p],m=P.m[cuit.m];
  $('ctu').innerHTML=CUISSONS.map((p,i)=>`<button data-p="${i}" aria-pressed="${i===cuit.p}">${pic(p.i)}<b>${esc(p.n)}</b></button>`).join('');
  peint($('cur'),P.c);$('cun').textContent=P.n;pose($('cui'),P.i);
@@ -825,8 +837,13 @@ const ET={},lisEtapes=(f,d)=>ET[f.pdf]??=(async()=>{const g=d||await ouvrir(awai
 /* Quantités d'une consigne. « deux pâtons de 500 g » est le poids d'une pièce : il reste, et l'écran rappelle de multiplier le nombre de pièces.
    L'eau de la buée dépend du four, pas de la pâte, sauf si la fiche la compte dans ses ingrédients. */
 const RQ=new RegExp('('+NB+')(?:(\\s*(?:à|-|–|ou)\\s*)('+NB+'))?(\\s*(?:kg|g|ml|cl|dl|l|œufs?|jaunes?|blancs?)(?![\\p{L}\\d]))','giu'),PIECE=/(?:^|\s)(?:pâton|boule|boulette|pièce|portion|part|bâtard|pain|pavé|disque|fond|morceaux?|tranche|quenelle|galette|bande|abaisse|steak|filet|boudin|bâton|carré|tartelette|coque|darne|suprême|escalope|médaillon|cuisse|magret|poulet|lobe|tuile|ballottine)s? (?:de |d['’](?:environ )?)$/i,MOTS=/(?:^|\s)(?:une?|deux|trois|quatre|cinq|six|huit|dix|douze) (?:œufs?|jaunes?|blancs?)(?![\p{L}])/iu;
+/* Une dose par personne ou par pièce ne change pas. Une denrée comptée dans la liste (« 6 huîtres ») l'est aussi dans les étapes. */
+const PARE=/^[^,;()\d.]*?\spar (?:litre|l|kg|kilo|personne|convive|couvert|assiette|pièce|portion|part|tuile|disque|pâton|cercle|moule|plaque|verre|verrine|ramequin|pot|bocal|tranche|face|côté)s?(?!\p{L})/iu,DANSUN=/(?<!\p{L})(?:cercle|emporte-pièce|empreinte|ramequin|verrine)(?!\p{L})[^.;]*\set y \p{L}+(?:er|ir|re) $/iu,
+ NOMBRE=/(?<![\p{L}\d.,°\x03])(\d+(?:,\d+)?|[½¼¾])( \x01?)(\p{L}{4,})/gu,souche=m=>m.toLowerCase().replace(/[sx]$/,''),PASD=/^(?:œuf|jaune|blanc|gramme|litre|minute|heure|jour|nuit|semaine|moi|foi|pièce|morceau|tour|part|portion|personne|étape|degré|environ)$/;
+const denrees=ing=>new Set([...ing.replace(/\s+/g,' ').matchAll(NOMBRE)].map(m=>souche(m[3])).filter(m=>!PASD.test(m)));
 function consigne(e,k,ing){let t='',piece=k!==1&&MOTS.test(e.brut);for(const[s,g]of e.s)t+=g&&s.trim()?'\x01'+s+'\x02':s;t=t.replace(/\x02(\s*)\x01/g,'$1').replace(/[\s\u00a0\u202f]+/g,' ').trim();
- if(k!==1)t=t.replace(RQ,(x,a,m,b,u,i)=>{const av=t.slice(0,i).replace(/[\x01\x02]/g,'');if(PIECE.test(av)){piece=true;return x}if(/lèchefrite|buée/i.test(e.brut)&&!ing.includes((a+u).replace(/\s+/g,' ')))return x;return'\x03'+ecr(val(a)*k,u,k)+(b?m+ecr(val(b)*k,u,k):'')+u+'\x04'});
+ if(k!==1)t=t.replace(RQ,(x,a,m,b,u,i)=>{const av=t.slice(0,i).replace(/[\x01\x02]/g,'');const ap=t.slice(i+x.length).replace(/[\x01\x02]/g,'');if(PIECE.test(av)){piece=true;return x}if(DANSUN.test(av)||PARE.test(ap))return x;if(/lèchefrite|buée/i.test(e.brut)&&!ing.includes((a+u).replace(/\s+/g,' ')))return x;const v=val(b||a),w=/^\s*(?:œuf|jaune|blanc)/i.test(u)?u.replace(/\p{L}+/u,q=>plus(q,v,v*k)):u;return'\x03'+ecr(val(a)*k,u,k)+(b?m+ecr(v*k,u,k):'')+w+'\x04'});
+ if(k!==1){const D=denrees(ing);if(D.size)t=t.replace(NOMBRE,(x,n,e,mot,i)=>{const av=t.slice(0,i).replace(/[\x01\x02]/g,'');if(!D.has(souche(mot))||/(?:^|\s)(?:en|à|ou|chaque|n°) $/i.test(av)||PARE.test(t.slice(i+x.length).replace(/[\x01\x02]/g,'')))return x;const v=val(n);return'\x03'+ecr(v*k,'',k)+e+plus(mot,v,v*k)+'\x04'})}
  if(t[0]!=='\x01')t=t.replace(/^(\p{Lu}[\p{L}]*(?:er|ir|re))(?=[\s,])/u,'\x01$1\x02');
  t=t.replace(/(\d) (?=°|%|(?:kg|g|ml|cl|dl|l|min|h|s|cm|mm)(?![\p{L}]))/gu,'$1\u00a0').replace(/ ([:;!?»])/g,'\u00a0$1');
  return{h:esc(t).replace(/\x01/g,'<b>').replace(/\x02/g,'</b>').replace(/\x03/g,'<mark>').replace(/\x04/g,'</mark>'),piece}}
@@ -836,7 +853,7 @@ const enH=n=>n<60?n+' min':(n/60|0)+' h'+(n%60?' '+n%60:'');
 const PHASES=[[/après|finition|dress|service|gelée|entretien/i,'_eclat'],[/cuisson|cuire|rôti|poch|four/i,'_feu'],[/nuit|repos|soir|froid|pousse|apprêt/i,'_lune'],[/matin|jour/i,'_ete'],[/prépa|mise en place|farce|façonn|taill/i,'_couteau'],[/(?:)/,'_recettes']];
 const CHAUD={'#5b3a1e':'#b5541c','#8c2f55':'#c8325f','#1d5a85':'#c94c17','#8e1b1b':'#c0392b','#8a6400':'#b5541c','#2f5d3a':'#b84f22','#9a4a12':'#c0561a','#5a554e':'#a85a26'};
 /* Avancement de chaque recette, sur cet appareil : étape, quantités choisies. Oublié si le PDF change, ou après un mois. */
-const suivi=()=>{const o=ls.get('cuisine',{}),t=Date.now()-2592e6;for(const k in o)if(!(o[k].t>t))delete o[k];return o};
+const suivi=()=>{let o=ls.get('cuisine',{});if(typeof o!=='object'||Array.isArray(o))o={};const t=Date.now()-2592e6;for(const k in o)if(!(o[k]?.t>t))delete o[k];return o};
 const avance=f=>{const a=suivi()[f.id];return a&&a.pdf===f.pdf&&a.n>0?a:null};
 const pluriel=(q,u)=>q+' '+(nbr(q)>=2&&!/([sx]|^k?g|^[mcd]?l)$/i.test(u)?u+'s':u);
 /* Portions réglées dans Quantités pour cette fiche ; à défaut, celles de la recette commencée ; sinon celles de la fiche. */
@@ -869,7 +886,7 @@ function listeC(){let g=null;$('k-mp').innerHTML=(CU.mep.length?`<div>${CU.mep.m
 /* Le réglage des portions est dans la mise en place, puis en haut des ingrédients pendant les étapes. */
 const placeP=mp=>{const e=$('k-po');if(mp){if(e.parentNode!==$('k-e'))$('k-bs').before(e)}else if(e.parentNode!==$('k-i'))$('k-l').before(e)};
 function placeC(){placeP(true);
- $('k-g').innerHTML=CU.R.map(()=>'<i></i>').join('');for(const i of['k-ph','k-q','k-go','k-s','k-du','k-te','k-tx'])$(i).hidden=true;{const f=F.find(x=>x.id===CU.id),h=rangB(f);$('k-bs').innerHTML=h;$('k-bs').hidden=!h;rappelN(f)}listeC();$('k-av').firstElementChild.style.display='none';$('k-ap').firstChild.textContent='Étape 1';$('k-e').scrollTop=0;memoC();cuisineTic(true)}
+ $('k-g').innerHTML=CU.R.map(()=>'<i></i>').join('');for(const i of['k-ph','k-q','k-go','k-s','k-du','k-te','k-tx','k-pe'])$(i).hidden=true;{const f=F.find(x=>x.id===CU.id),h=rangB(f);$('k-bs').innerHTML=h;$('k-bs').hidden=!h;rappelN(f)}listeC();$('k-av').firstElementChild.style.display='none';$('k-ap').firstChild.textContent='Étape 1';$('k-e').scrollTop=0;memoC();cuisineTic(true)}
 /* Tout est coché : l'étape 1 part seule après deux secondes, le temps d'annuler. Seul un geste sur une case la lance, jamais l'ouverture d'une recette déjà cochée. */
 let depart=0;const annuleD=()=>{clearTimeout(depart);depart=0;$('k-dp').hidden=true},partD=()=>{annuleD();if(!CU||CU.n>=0||!pretC())return;$('k-dp').hidden=false;depart=setTimeout(()=>{if(!CU||CU.n>=0||!pretC()||$('dbs').open)return annuleD();vers(1)},2000)};
 $('k-da').onclick=()=>{annuleD();$('k-ap').focus({preventScroll:true})};
@@ -893,10 +910,40 @@ $('dc').addEventListener('pointerdown',e=>{if(!e.target.closest('.df,#k-df'))fer
 function etape(){annuleD();fermeDf();const mp=CU.n<0;$('dc').classList.toggle('mep',mp);$('k-mp').hidden=!mp;if(mp)return placeC();placeP(false);$('k-bs').hidden=$('k-no').hidden=true;$('k-tx').hidden=false;$('k-av').firstElementChild.style.display='';$('k-av').lastChild.textContent='Précédent';$('k-b').childNodes[1].textContent='Ingrédients';ecrisE();$('k-tx').classList.add('arrive');$('k-av').disabled=!CU.n&&!CU.pre;$('k-ap').firstChild.textContent=CU.R[CU.n+1]?'Suivant':'Terminer';$('k-e').scrollTop=0;memoC();cuisineTic(true);ajusteTaille()}
 function ecrisE(){fermeDf();$('k-b').lastChild.textContent=CU.lib;const{R,n,k}=CU,e=R[n],m=minutes(e.du),x=consigne(e,k,CU.ing.replace(/\s+/g,' '));
  $('k-g').innerHTML=R.map((_,i)=>`<i class="${i<n?'o':i===n?'c':''}"></i>`).join('');$('k-ph').hidden=!e.p;if(e.p){$('k-ph').style.background=fonce(e.p.c);$('k-ph').innerHTML=pic(PHASES.find(([r])=>r.test(e.p.t))[1])+`<span>${esc(e.p.t)}</span>`}
- $('k-n').innerHTML=`<b>Étape ${n+1}</b> sur ${R.length}`;{const y=definis(x.h);CU.df=y.df;$('k-tx').innerHTML=y.h}$('k-tx').className=e.brut.length>95?'lg':'';$('k-q').hidden=!x.piece;$('k-q').textContent=`Le nombre de pièces est celui de la fiche : multipliez-le par ${(Math.round(k*100)/100).toLocaleString('fr-FR')}.`;
+ $('k-n').innerHTML=`<b>Étape ${n+1}</b> sur ${R.length}`;{const y=definis(x.h);CU.df=y.df;$('k-tx').innerHTML=y.h}$('k-tx').className=e.brut.length>95?'lg':'';etapeI();$('k-q').hidden=!x.piece;$('k-q').textContent=`Le nombre de pièces est celui de la fiche : multipliez-le par ${(Math.round(k*100)/100).toLocaleString('fr-FR')}.`;
  for(const[i,v]of[['k-du',e.du],['k-te',e.te]]){$(i).hidden=!v;const b=$(i).lastChild;b.textContent=v;b.className=(v.length>9?'lg':'')+(i==='k-te'&&/\d/.test(v)?' ch':'')}
  $('k-go').hidden=!m;const s=R[n+1];$('k-s').hidden=!s;if(s){const y=consigne(s,k,CU.ing.replace(/\s+/g,' ')).h.replace(/<\/?(b|mark)>/g,'');$('k-s').innerHTML='<b>Ensuite :</b> '+y[0].toLowerCase()+y.slice(1)}
  ajusteTaille()}
+/* C9. Ingrédients de l'étape, sous la consigne. Tout se joue sur les mots : au moindre doute, le nom seul, sans quantité ; et sans une seule quantité sûre, rien ne s'affiche.
+   Quantité douteuse : produit utilisé en partie (« 40 g de beurre », « le reste du lait »), produit qui se partage (beurre, sel, eau…) et revient dans plusieurs étapes, ou écrit deux fois dans la liste sans que la phase dise lequel.
+   Un produit entier qui revient d'étape en étape n'a sa quantité que les deux premières fois.
+   motsT retire le « s » et le « x » de la fin : « tiers » s'écrit ici « tier », « noix » « noi », « sans » « san ».
+   motI : le produit sans ses précisions, en mots simples. nomI : son nom à l'écran, sans précision non plus. */
+const SANSQ=new Set('de d du des la le les l a au aux en et ou un une'.split(' ')),nomI=n=>n.replace(/\s*\([^)]*\)?/g,'').split(/[,;:.—]| – | soit | pour | selon | au maximum| d['’]environ| ou de | ou d['’]| et (?=fleur|sel|poivre)| à (?=\d|temp|chair|cuire|peau|la temp|la coupe|la poêle)| en (?!grains|feuilles|poudre)/)[0].trim(),
+ /* Un produit en plusieurs mots n'en fait qu'un : le gros sel n'est pas du sel fin, ni la pomme de terre une pomme. */
+ UNSEUL=[['gro sel','grossel'],['fleur de sel','fleursel'],['pomme de terre','pommeterre'],['noi de muscade','muscade'],['sucre glace','sucreglace'],['vinaigre de vin(?: blanc| rouge)?','vinaigre'],['jus de citron','juscitron'],['zeste de citron','zeste'],['lait de coco','laitcoco']].map(([a,b])=>[new RegExp('(?<= )'+a+'(?= )','g'),b]),motsE=t=>UNSEUL.reduce((t,[a,b])=>t.replace(a,b),' '+motsT(t)+' '),motI=n=>motsE(nomI(n)).trim().split(' ').filter(m=>m&&!SANSQ.has(m)),
+ PARTAGE=/^(?:beurre|huile|sucre|sucreglace|grossel|fleursel|juscitron|laitcoco|cassonade|miel|farine|maizena|fecule|amidon|sel|poivre|piment|epice|quatre|cannelle|muscade|eau|glacon|lait|creme|vin|vinaigre|fond|bouillon|fumet|jus|oeuf|jaune|blanc|parmesan|fromage|comte|gruyere|moutarde|chapelure|levure|gelatine|chocolat|sirop|alcool|cognac|armagnac|rhum|porto|persil|ciboulette|cerfeuil|estragon|aneth|herbe|thym|laurier|zeste|citron|mayonnaise|chantilly|ail|echalote)$/,
+ /* Mots trop vagues seuls : « la pâte », « la sauce », « le mélange » désignent le plus souvent ce qu'on vient de faire. */
+ VAGUE=/^(?:pate|sauce|poudre|portion|piece|melange|liquide|fleur|noi|feuille|garniture|appareil|graine|base|moulin|tour|dorure|levain|puree|gelee|vert)$/,
+ PARTIEL=/\b(?:demi|branche|gousse|brin|tige|moitie|tier|quart|reste|restante?|partie|noi|noisette|filet|trait|goutte|pincee|cuillere|cuilleree|louche|verre|peu|quelque|premiere?|seconde?|deuxieme|derniere?|autre|chaque) (?:(?:de|du|des|d|la|le|les|l) )*$/,COMBIEN=/(?:\d|½|¼|¾|\b(?:une?|deu|troi|quatre|cinq|six|huit)) (?:(?:kg|g|ml|cl|dl|l) )?(?:(?:de|d) )?$/,
+ /* Ce n'est plus l'ingrédient qu'on apporte : on le retire, on le laisse, ou il est déjà dans la préparation. */
+ PASSE=/\b(?:retirer|oter|enlever|egoutter|passer|presser|obtenir|reserver|laisser|recuperer|servir|jusqu|san|sur|sou|pour|contenir|recevoir|doit|doivent|eviter|avant|apre|des que|quand|lorsque|que|si|comme) (?:\p{L}+ ){0,3}$/u,
+ VERBE=/(?:er|ir|ez)$|^(?:cuire|fondre|battre|mettre|prendre|faire|joindre|detendre|etendre|remettre|repandre|et|ou|avec|pui|dan)$/,SUITE=/^ (?:de|du|d|des|noisette|clarifie|manie|patissiere|anglaise|chantilly|epai|marie)(?= |$)/;
+function ingredientsE(R,ing){if(R.ci===ing)return R.pe;const o=[];let ti='';
+ for(const x of lignes(ing)){if(x.ti){ti=x.ti;continue}if(x.v==null){if(!/[\d:]|\.$/.test(x.no)&&x.no.length<60)for(const n of x.no.split(/, | et /))o.push({r:null,n:nomI(n),ti});continue}
+  /* « Lait entier et 150 ml de crème » : deux produits sur une ligne. */const d=x.nom.match(/^(.*?) et (\d.*)$/);o.push({r:x,n:nomI(d?d[1]:x.nom),ti});if(d){const y=ligne(d[2]);if(y.v!=null)o.push({r:y,n:nomI(y.nom),ti})}}
+ const L=o.map(x=>({...x,n:x.n&&x.n[0].toUpperCase()+x.n.slice(1),m:motI(x.n)})).filter(x=>x.m[0]?.length>2),P=R.map(()=>[]),T=R.map(e=>motsE(e.brut)),mots=t=>motsT(t).split(' ').filter(m=>m.length>3&&!/^pour$/.test(m)),phase=(x,i)=>{const p=R[i].p?mots(R[i].p.t):[];return mots(x.ti).some(m=>p.includes(m))};
+ for(const x of L){const J=L.filter(y=>y!==x&&y.m[0]===x.m[0]),dit=J.length&&x.m[1]&&!J.some(y=>y.m[1]===x.m[1]),court=VAGUE.test(x.m[0])&&x.m[1];
+  const deux=(y,i)=>y.m[1]&&new RegExp(' '+y.m.slice(0,2).join(' (?:de |d |du |des |la |l |a |en )*')+' ').test(T[i]),autre=i=>J.some(y=>phase(y,i)&&!phase(x,i)||deux(y,i)&&!deux(x,i));
+  const cherche=q=>{const la=new Map;T.forEach((t,i)=>{for(const z of t.matchAll(new RegExp('(?<= )'+q.join(' (?:de |d |du |des |la |l |a |en )*')+'(?= )','g'))){const av=t.slice(0,z.index),ap=t.slice(z.index+z[0].length),n=av.match(/(\p{L}+) (?:de|du|des|d)(?: la| l)? $/u)?.[1];
+    if(COMBIEN.test(av)){if(!la.has(i))la.set(i,'n');continue}if(PARTIEL.test(av)){la.set(i,'p');continue}
+    if(n&&!VERBE.test(n)||/ en $/.test(av)||PASSE.test(av)||SUITE.test(ap)&&!x.m.slice(1).some(m=>ap.split(' ').slice(1,4).includes(m)))continue;if(la.get(i)!=='p')la.set(i,'o')}});return la};
+  const la=cherche(court?x.m.slice(0,2):x.m.slice(0,1)),fin=dit?cherche(x.m.slice(0,2)):null,mien=i=>!J.length||fin?.has(i)||x.ti&&phase(x,i)&&!J.some(y=>phase(y,i)),I=[...la.keys()].filter(mien),
+   flou=[...la].some(([i,v])=>v!=='o'&&mien(i))||PARTAGE.test(x.m[0])&&I.length>1||J.length&&[...la.keys()].some(i=>!mien(i)&&!autre(i));
+  for(const[i,v]of la){if(v==='n')continue;const s=mien(i);if(!s&&autre(i))continue;const nom=s?x.n:x.n.split(' ')[0];if(!P[i].some(y=>y.n===nom))P[i].push({n:nom,r:s&&!flou&&I.indexOf(i)<2?x.r:null})}}
+ R.ci=ing;return R.pe=P.map(l=>l.some(x=>x.r)?l:[])}
+/* La liste d'ingrédients est toujours visible sur ordinateur : ce rappel ne sert que là où il faut l'ouvrir (voir #k-pe dans index.html). */
+function etapeI(){let l=[];try{l=ingredientsE(CU.R,CU.ing)[CU.n]||[]}catch{}const k=CU.k,z=$('k-pe');z.hidden=!l.length;z.innerHTML=l.length?'<h3>Pour cette étape</h3>'+l.map(({n,r})=>`<div><b>${r?esc(`${ecr(r.v*k,r.u,k)}${r.w?' à '+ecr(r.w*k,r.u,k):''} ${accord(r.u,r.v*k)}`.trim()):''}</b><span>${esc(n)}</span></div>`).join(''):''}
 /* La consigne rétrécit jusqu'à tenir à l'écran, sans descendre sous 22 pixels ; au-delà, elle défile. */
 function ajusteTaille(){if(CU&&CU.n<0)return;const z=$('k-e'),t=$('k-tx');t.style.fontSize='';let n=parseFloat(getComputedStyle(t).fontSize);while(z.scrollHeight>z.clientHeight+1&&n>22)t.style.fontSize=--n+'px'}
 addEventListener('resize',()=>{if(CU)ajusteTaille()});
@@ -980,7 +1027,7 @@ function jumelle2(p){const j=p.jum,w=!!p.web,mt=(i,v)=>$(i).hidden=!v,seul=!j&&!
  $('jt').textContent=w?(j?'Jumelé avec le PC':'Jumeler avec mon PC'):j?'Jumelé avec le téléphone':'Jumeler mon téléphone';pose($('ji'),w?'_ordi':'_tel');
  $('jp').textContent=j?(j.hors?'Pas de connexion. Vos changements partiront tout seuls à son retour.':j.quand?`Notes et favoris communs. Vérifié ${ilyaJ(j.quand)}.`:'Première mise en commun…'):w?'Réservé à l\'auteur du livre. Vos notes et vos favoris seront les mêmes sur le PC et sur ce téléphone.':'Vos notes et vos favoris seront les mêmes sur ce PC et sur votre téléphone. Ils passent par un espace privé de votre compte GitHub : personne d\'autre ne les voit.';
  const er=jErr||(j&&!j.hors&&j.erreur)||'';mt('je',er);$('je').textContent=er;mt('j1',seul&&!jEsp);mt('j2',!w&&(seul&&jEsp||j?.cle));mt('j3',!w&&bon&&!jCode);mt('jq',!w&&j&&jCode);mt('j4',w&&!j||w&&j?.cle);mt('j5',j);
- if(w&&p.jum)$('s-lecteur').lastElementChild.textContent='Les nouvelles fiches arrivent toutes seules. Vos fiches ne sont visibles que sur cet appareil ; vos notes et vos favoris, sur votre PC et ici.';
+ {const e=$('s-lecteur').lastElementChild;jumelle2.t??=e.textContent;e.textContent=w&&p.jum?'Les nouvelles fiches arrivent toutes seules. Vos fiches ne sont visibles que sur cet appareil ; vos notes et vos favoris, sur votre PC et ici.':jumelle2.t}
  $('jx').textContent=$('jx').dataset.ok?'Confirmer : chaque appareil garde ses notes':'Arrêter le jumelage'}
 const agitJ=async(b,a,x)=>{b.disabled=true;jErr='';try{const r=await window.SAPERE_PARTAGE('jum-'+a,x);partage(r);return r}catch(e){jErr=e.message;partage();return null}finally{b.disabled=false}};
 $('j1b').onclick=async e=>{if(await agitJ(e.target,'espace')){jEsp=true;partage();$('jc').focus()}};
