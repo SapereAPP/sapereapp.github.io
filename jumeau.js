@@ -24,7 +24,7 @@ function jumeau({fetch,api='https://api.github.com',pause=1500}){
   if(r.status===403||r.status===429){const m=await r.json().catch(()=>({}));if(r.status===429||/rate limit|abuse/i.test(m.message||''))throw Error('GitHub demande une pause. Sapere réessaiera.');throw Object.assign(Error('La clé du jumelage n\'a pas le droit d\'écrire les notes. Refaites le jumelage.'),{cle:1})}
   throw Error('GitHub ne répond pas pour le moment. Sapere réessaiera.')}
  const depot=l=>`/repos/${l}/${ESPACE}`;
- async function tour({cle,login,etat,lis,pose}){const f=`${depot(login)}/contents/${FICHIER}`;let s={base:{},...etat};
+ async function tour({cle,login,etat,lis,pose,valable=()=>true}){const f=`${depot(login)}/contents/${FICHIER}`;let s={base:{},...etat};
   for(let essai=0;essai<6;essai++){if(essai)await dort(pause*Math.min(essai,3));
    const r=await gh(cle,f,{etag:s.fiches&&s.etag,nul:[404]});let la,sha=null,etag=null;
    if(r.status===304){la={serie:s.serie,n:s.n,fiches:s.fiches};sha=s.sha;etag=s.etag}
@@ -35,7 +35,8 @@ function jumeau({fetch,api='https://api.github.com',pause=1500}){
    // Espace neuf ou refait : plus rien de commun, donc tout est réuni et rien n'est effacé.
    if(!la||la.serie!==s.serie)s={...s,base:{}};
    la??={serie:crypto.randomUUID(),n:0,fiches:{}};
-   const ici=await lis(),x=accorde(s.base,ici,la.fiches);let n=la.n;
+   // Le livre a été remis d'une sauvegarde pendant ce tour : l'état commun ne vaut plus, rien n'est envoyé.
+   const ici=await lis();if(!valable())return{annule:1};const x=accorde(s.base,ici,la.fiches);let n=la.n;
    if(x.envoi){n++;const w=await gh(cle,f,{method:'PUT',body:{message:'Notes et favoris',content:enB64(JSON.stringify({format:1,serie:la.serie,n,fiches:x.doc})),...(sha?{sha}:{})},nul:[409,422]});
     // L'autre appareil vient d'écrire : on reprend avec sa version.
     if(!w.ok){s={...s,etag:null};continue}sha=(await w.json()).content?.sha||null;etag=null}
