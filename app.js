@@ -22,7 +22,7 @@ const SAI=[['_hiver','#2f5878','#5f9cc9','#edf4fa'],['_printemps','#8c2f55','#e0
 const pl=(n,s)=>n+' '+s+(n>1?'s':'');
 /* Le message passe devant les fenêtres ouvertes (popover) ; un navigateur ancien le garde à sa place habituelle. */
 const devant=()=>{const e=$('toast');if(!e.showPopover||e.hidden)return;e.popover='manual';if(e.matches(':popover-open'))e.hidePopover();e.showPopover()};
-const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;devant();clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000)};
+const toast=(t,d=5000)=>{$('toast').textContent=t;$('toast').hidden=false;devant();clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,d)};
 const sans=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/œ/g,'oe').replace(/’/g,"'");
 const url=id=>window.SAPERE_BLOB?.(id)??'/_blob/'+encodeURIComponent(id);
 const script=(u,g)=>window[g]?Promise.resolve(window[g]):new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=()=>ok(window[g]);s.onerror=()=>ko(Error('Bibliothèque PDF inaccessible'));document.head.append(s)});
@@ -418,11 +418,11 @@ async function importer(files,lot){
    // Le même PDF est déjà dans le livre : il change seulement de dossier.
    {const b=await x.blob.arrayBuffer();for(const g of F.filter(g=>!g.partage&&(g.fichier===x.fichier||sans(g.titre)===sans(x.titre))))if(memes(b,await octets(g).catch(()=>new ArrayBuffer(0)))){x.id0=g.id;break}}
    // Choisi seul, il n'a rien à changer : on le dit, sans poser de question.
-   if(!lot&&x.id0){memesL.push(F.find(g=>g.id===x.id0).titre);continue}
+   if(!lot&&x.id0){memesL.push(F.find(g=>g.id===x.id0));continue}
    // Le même PDF choisi deux fois n'entre qu'une fois.
    {let la=false;for(const g of pend)if(g.blob.size===x.blob.size&&memes(await g.blob.arrayBuffer(),await x.blob.arrayBuffer())){la=true;break}if(la){doubles++;continue}}
    pend.push(x)}catch(e){rates.push(f.name)}}
- enLecture=false;$('add').disabled=false;livre();$('toast').hidden=true;if(pend.length){if(await demande())revue(lot);else{pend=[];apercu.forEach(u=>URL.revokeObjectURL(u));apercu.clear();toast('Rien n\'a été ajouté.');return}}const dit=[memesL.length===1?`« ${memesL[0]} » est déjà dans le livre, à l'identique.`:memesL.length&&`${memesL.length} fiches sont déjà dans le livre, à l'identique.`,rates.length&&'Lecture impossible : '+rates.join(', ')+'.',doubles&&pl(doubles,'PDF').replace('PDFs','PDF')+(doubles>1?' choisis':' choisi')+' en double, gardé'+(doubles>1?'s':'')+' une seule fois.'].filter(Boolean).join(' ');if(dit)toast(dit)}
+ enLecture=false;$('add').disabled=false;livre();$('toast').hidden=true;if(pend.length){if(await demande())revue(lot);else{pend=[];apercu.forEach(u=>URL.revokeObjectURL(u));apercu.clear();toast('Rien n\'a été ajouté.');return}}const ou=f=>[PARTS[f.projet][0],...segs(f)].join(' › '),dit=[memesL.length===1?`« ${memesL[0].titre} » est déjà dans le livre, à l'identique. Elle est dans ${ou(memesL[0])}.`:memesL.length&&`${memesL.length} fiches sont déjà dans le livre, à l'identique : ${memesL.slice(0,3).map(f=>`« ${f.titre} » dans ${ou(f)}`).join(', ')}${memesL.length>3?'…':'.'}`,rates.length&&'Lecture impossible : '+rates.join(', ')+'.',doubles&&pl(doubles,'PDF').replace('PDFs','PDF')+(doubles>1?' choisis':' choisi')+' en double, gardé'+(doubles>1?'s':'')+' une seule fois.'].filter(Boolean).join(' ');if(dit)toast(dit,memesL.length?12000:5000)}
 /* Fiche du livre remplacée par p. Une fiche déjà écrite par le même ajout (nes) n'est jamais remplacée : deux PDF différents de même titre sont gardés tous les deux. */
 const jumelle=(p,pris=nes)=>p.edit?null:F.find(f=>f.id===p.id0)||F.find(f=>!pris.has(f.id)&&!f.partage&&f.projet===p.projet&&sans(f.titre)===sans(p.titre));
 const cibles=()=>{const pris=new Set(nes),m=new Map;for(const p of pend){const j=jumelle(p,pris);if(j)pris.add(j.id);m.set(p,j)}return m};
@@ -787,7 +787,7 @@ const minut=()=>tient(minut1);function minut1(){/* Un nom en cours de frappe est
 function tic(){for(const c of $('tm').children){const t=M.find(x=>x.id==c.dataset.id);if(!t)continue;const r=reste(t),o=c.querySelector('output'),h=r>0?hms(r):'Terminé';t.d??=Math.max(r,60);o.textContent=h;o.className=h.length>5?'lg':'';c.classList.toggle('fin',r<=0);const a=r>0?Math.min(100,r/t.d*100):100;c.querySelectorAll('circle')[1].style.strokeDasharray=a+' 100';c.querySelector('[data-h]').textContent=t.pause!=null?'En pause':(r>0?'Fin à ':'à ')+new Date(t.fin).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
  {const p=[...M].sort((a,b)=>reste(a)-reste(b)).find(t=>t.pause==null);$('mini').hidden=$('mini2').hidden=!p;if(p){$('mini2').children[1].textContent=reste(p)>0?hms(reste(p)):'Terminé';$('mini2').setAttribute('aria-label','Ouvrir le minuteur, '+$('mini2').children[1].textContent);$('mini').children[1].textContent=p.n;$('mini').children[2].textContent=reste(p)>0?hms(reste(p)):'Terminé'}}
  /* Fini depuis plus de deux minutes, Sapere fermée : on le dit, sans sonner. */
- {let fini=false;for(const t of M)if(reste(t)<=0&&!t.ok){t.ok=1;fini=true;if(Date.now()-t.fin<DUREE)SONNE.set(t.id,Date.now()+DUREE);else toast(t.n+' : terminé');alerte(t.n+' : terminé')}if(fini){sauve();minut();return}
+ {let fini=false;const passes=[];for(const t of M)if(reste(t)<=0&&!t.ok){t.ok=1;fini=true;if(Date.now()-t.fin<DUREE)SONNE.set(t.id,Date.now()+DUREE);else passes.push(t.n);alerte(t.n+' : terminé')}if(passes.length)toast(passes.join(', ')+' : terminé'+(passes.length>1?'s':''),passes.length>1?12000:5000);if(fini){sauve();minut();return}
  for(const[i,f]of SONNE)if(Date.now()>f||!M.some(t=>t.id===i&&reste(t)<=0))SONNE.delete(i);if(SONNE.size){if(window.SAPERE==='win')son();if(Date.now()-(tic.b||0)>1450){tic.b=Date.now();bip()}}else if(!$('sonne').hidden)tait();sonnerie()}
  cuisineTic()}
 setInterval(tic,500);
@@ -1009,10 +1009,10 @@ const manqueC=n=>n?` ${pl(n,'fichier')} introuvable${n>1?'s':''} sur ce PC, le r
 /* Fenêtre de confirmation : titre, contenu, bouton, puis l'action. */
 let suiteC=null;function confirmeC(t,h,b,f){$('dzt').textContent=t;$('dzc').innerHTML=h;$('dzo').textContent=b;$('dzo').disabled=false;suiteC=f;$('dz2').showModal()}
 $('dzx').onclick=()=>$('dz2').close();$('dzo').onclick=async()=>{$('dzo').disabled=true;try{await suiteC()}finally{$('dz2').close()}};
-const avertit=()=>'<p>Le livre actuel est mis de côté avant : « Revenir au livre d\'avant » le remettra.</p>'+(PA?.role==='auteur'?'<p style="margin-top:8px"><b>Le livre partagé en ligne changera aussi.</b></p>':'');
+const avertit=()=>'<p>Le livre actuel est mis de côté avant : « Revenir au livre d\'avant » le remettra.</p>'+(PA?.jum?'<p style="margin-top:8px">Le PC et le téléphone sont jumelés : les notes et les favoris des deux sont réunis, aucun n\'est effacé.</p>':'')+(PA?.role==='auteur'?'<p style="margin-top:8px"><b>Le livre partagé en ligne changera aussi.</b></p>':'');
 async function remetC(a,dit){org=false;await noter();await encours;await suite;try{carteC(await window.SAPERE_COFFRE(a));location.hash='livre';toast(dit)}catch(e){toast(e.message);etatC()}}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-cof]');if(!b)return;const a=b.dataset.cof;
- if(a==='revenir')return confirmeC('Revenir au livre d\'avant ?',`<p>Il a été mis de côté le ${jourH(CO.avant)}. Ce qui a changé depuis sera remplacé.</p>`+avertit(),'Revenir à ce livre',()=>remetC('revenir','Le livre d\'avant est revenu'));
+ if(a==='revenir')return confirmeC('Revenir au livre d\'avant ?',`<p>Il a été mis de côté le ${jourH(CO.avant)}. ${PA?.jum?'Les fiches changées depuis seront remplacées.':'Ce qui a changé depuis sera remplacé.'}</p>`+avertit(),'Revenir à ce livre',()=>remetC('revenir','Le livre d\'avant est revenu'));
  if(a==='sauver'||a==='maintenant'||a==='dossier'){await noter();await encours;await suite}
  const t=b.textContent;b.disabled=true;if(a!=='arreter'&&a!=='ouvrir')b.textContent='Copie en cours…';let o;try{o=await window.SAPERE_COFFRE(a)}catch(x){toast(x.message)}b.disabled=false;b.textContent=t;if(!o||o.annule)return CO&&carteC(CO);
  if(a==='ouvrir'){const n=F.filter(f=>!f.partage).length;return confirmeC('Restaurer cette sauvegarde ?',`<p><b>${esc(o.fichier)}</b><br>Faite le ${jourH(o.date)}</p><ul><li>${pl(o.fiches,'fiche')}${CO?.web||PA?.role==='lecteur'?'':`, contre ${n} dans le livre actuel`}</li><li>${pl(o.notes,'note')}</li><li>${pl(o.favoris,'favori')}</li></ul>`+avertit(),'Restaurer',()=>remetC('restaurer','Livre restauré'))}
