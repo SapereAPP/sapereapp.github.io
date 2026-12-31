@@ -932,21 +932,37 @@ const SANSQ=new Set('de d du des la le les l a au aux en et ou un une'.split(' '
  /* Ce n'est plus l'ingrédient qu'on apporte : on le retire, on le laisse, ou il est déjà dans la préparation. */
  PASSE=/\b(?:retirer|oter|enlever|egoutter|passer|presser|obtenir|reserver|laisser|recuperer|servir|jusqu|san|sur|sou|pour|contenir|recevoir|doit|doivent|eviter|avant|apre|des que|quand|lorsque|que|si|comme) (?:\p{L}+ ){0,3}$/u,
  VERBE=/(?:er|ir|ez)$|^(?:cuire|fondre|battre|mettre|prendre|faire|joindre|detendre|etendre|remettre|repandre|et|ou|avec|pui|dan)$/,SUITE=/^ (?:de|du|d|des|noisette|clarifie|manie|patissiere|anglaise|chantilly|epai|marie)(?= |$)/;
+/* Part d'un produit dite par l'étape : « la moitié du lait », « deux tiers du vin », « 180 g de sucre », « le reste du lait ». */
+const PARTDE=/(?:(deu|troi) )?\b(moitie|tier|quart) (?:de|du|des|d)(?: la| l)? $/,ENSUITE=/^ (?:\p{L}+ ){0,4}?en (?:verser|ajouter|prelever|incorporer) (?:la |le |l )?(?:(deu|troi) )?(moitie|tier|quart)(?= |$)/u,
+ fracDite=m=>({f:(m[1]==='deu'?2:m[1]==='troi'?3:1)/{moitie:2,tier:3,quart:4}[m[2]]}),DIT=/(?<![\dv])(\d+(?:v\d+)?) (?:(kg|g|ml|cl|dl|l) )?(?:(?:de|d) )?$/,MESURE={g:['p',1],kg:['p',1000],ml:['v',1],cl:['v',10],dl:['v',100],l:['v',1000]};
+const enTotal=(o,u)=>{if(o.u===u)return o.v;const a=MESURE[o.u],b=MESURE[u];return a&&b&&a[0]===b[0]?o.v*a[1]/b[1]:null};
 function ingredientsE(R,ing){if(R.ci===ing)return R.pe;const o=[];let ti='';
  for(const x of lignes(ing)){if(x.ti){ti=x.ti;continue}if(x.v==null){if(!/[\d:]|\.$/.test(x.no)&&x.no.length<60)for(const n of x.no.split(/, | et /))o.push({r:null,n:nomI(n),ti});continue}
   /* « Lait entier et 150 ml de crème » : deux produits sur une ligne. */const d=x.nom.match(/^(.*?) et (\d.*)$/);o.push({r:x,n:nomI(d?d[1]:x.nom),ti});if(d){const y=ligne(d[2]);if(y.v!=null)o.push({r:y,n:nomI(y.nom),ti})}}
- const L=o.map(x=>({...x,n:x.n&&x.n[0].toUpperCase()+x.n.slice(1),m:motI(x.n)})).filter(x=>x.m[0]?.length>2),P=R.map(()=>[]),T=R.map(e=>motsE(e.brut)),mots=t=>motsT(t).split(' ').filter(m=>m.length>3&&!/^pour$/.test(m)),phase=(x,i)=>{const p=R[i].p?mots(R[i].p.t):[];return mots(x.ti).some(m=>p.includes(m))};
+ const L=o.map(x=>({...x,n:x.n&&x.n[0].toUpperCase()+x.n.slice(1),m:motI(x.n)})).filter(x=>x.m[0]?.length>2),P=R.map(()=>[]),T=R.map(e=>motsE(e.brut.replace(/(\d)[,.](\d)/g,'$1v$2'))),mots=t=>motsT(t).split(' ').filter(m=>m.length>3&&!/^pour$/.test(m)),phase=(x,i)=>{const p=R[i].p?mots(R[i].p.t):[];return mots(x.ti).some(m=>p.includes(m))};
  for(const x of L){const J=L.filter(y=>y!==x&&y.m[0]===x.m[0]),dit=J.length&&x.m[1]&&!J.some(y=>y.m[1]===x.m[1]),court=VAGUE.test(x.m[0])&&x.m[1];
   const deux=(y,i)=>y.m[1]&&new RegExp(' '+y.m.slice(0,2).join(' (?:de |d |du |des |la |l |a |en )*')+' ').test(T[i]),autre=i=>J.some(y=>phase(y,i)&&!phase(x,i)||deux(y,i)&&!deux(x,i));
-  const cherche=q=>{const la=new Map;T.forEach((t,i)=>{for(const z of t.matchAll(new RegExp('(?<= )'+q.join(' (?:de |d |du |des |la |l |a |en )*')+'(?= )','g'))){const av=t.slice(0,z.index),ap=t.slice(z.index+z[0].length),n=av.match(/(\p{L}+) (?:de|du|des|d)(?: la| l)? $/u)?.[1];
-    if(COMBIEN.test(av)){if(!la.has(i))la.set(i,'n');continue}if(PARTIEL.test(av)){la.set(i,'p');continue}
-    if(n&&!VERBE.test(n)||/ en $/.test(av)||PASSE.test(av)||SUITE.test(ap)&&!x.m.slice(1).some(m=>ap.split(' ').slice(1,4).includes(m)))continue;if(la.get(i)!=='p')la.set(i,'o')}});return la};
+  const cherche=q=>{const la=new Map,oc=la.oc=new Map,note=(i,o)=>(oc.get(i)||oc.set(i,[]).get(i)).push(o);T.forEach((t,i)=>{for(const z of t.matchAll(new RegExp('(?<= )'+q.join(' (?:de |d |du |des |la |l |a |en )*')+'(?= )','g'))){const av=t.slice(0,z.index),ap=t.slice(z.index+z[0].length),n=av.match(/(\p{L}+) (?:de|du|des|d)(?: la| l)? $/u)?.[1];
+    if(COMBIEN.test(av)){const d=av.match(DIT);note(i,d?{v:+d[1].replace('v','.'),u:d[2]||''}:{});if(!la.has(i))la.set(i,'n');continue}
+    if(PARTIEL.test(av)){const m=av.match(PARTDE);note(i,m?fracDite(m):/\breste (?:de|du|des|d)(?: la| l)? $/.test(av)?{reste:1}:{});la.set(i,'p');continue}
+    if(n&&!VERBE.test(n)||/ en $/.test(av)||PASSE.test(av)||SUITE.test(ap)&&!x.m.slice(1).some(m=>ap.split(' ').slice(1,4).includes(m)))continue;const e=ap.match(ENSUITE);note(i,e?fracDite(e):{plein:1});if(la.get(i)!=='p')la.set(i,'o')}});return la};
   const la=cherche(court?x.m.slice(0,2):x.m.slice(0,1)),fin=dit?cherche(x.m.slice(0,2)):null,mien=i=>!J.length||fin?.has(i)||x.ti&&phase(x,i)&&!J.some(y=>phase(y,i)),I=[...la.keys()].filter(mien),
    flou=[...la].some(([i,v])=>v!=='o'&&mien(i))||PARTAGE.test(x.m[0])&&I.length>1||J.length&&[...la.keys()].some(i=>!mien(i)&&!autre(i));
-  for(const[i,v]of la){if(v==='n')continue;const s=mien(i);if(!s&&autre(i))continue;const nom=s?x.n:x.n.split(' ')[0];if(!P[i].some(y=>y.n===nom))P[i].push({n:nom,r:s&&!flou&&I.indexOf(i)<2?x.r:null})}}
- R.ci=ing;return R.pe=P.map(l=>l.some(x=>x.r)?l:[])}
+  /* « Incorporer le reste » juste après « un tiers de la crème » : c'est la même crème. */
+  for(const[i,l]of[...la.oc])if(l.some(o=>o.f)&&T[i+1]&&!la.has(i+1)&&/ (?:incorporer|ajouter|verser) le reste(?! (?:de|du|des|d)(?= ))/.test(T[i+1])&&L.filter(y=>!VAGUE.test(y.m[0])&&new RegExp(' '+y.m[0]+' ').test(T[i])).length===1){la.set(i+1,'p');la.oc.set(i+1,[{reste:1}]);if(mien(i))I.push(i+1)}
+  /* Ce que chaque étape prend, dans l'ordre : on ne calcule un reste que si tout ce qui précède est chiffré. */
+  const Q=new Map,t=x.r;let pris=0,sur=true,chiffre=false;
+  if(t&&!(J.length&&[...la.keys()].some(i=>!mien(i)&&!autre(i))))for(const i of[...la.keys()].filter(mien).sort((a,b)=>a-b)){const l=la.oc.get(i)||[],o=l[0]||{},seul=l.length===1,fois=f=>({...t,v:t.v*f,w:t.w?t.w*f:null,c:1});
+   if(seul&&o.f){if(!chiffre){Q.set(i,fois(o.f));pris+=t.v*o.f}else sur=false}
+   else if(seul&&o.v!=null){const n=enTotal(o,t.u);chiffre=true;if(n==null)sur=false;else pris+=n}
+   else if(seul&&o.reste){if(sur&&pris>0&&pris<t.v*.999&&!t.w)Q.set(i,{...t,v:t.v-pris,c:1});pris=t.v}
+   else if(!l.every(o=>o.plein))sur=false}
+  for(const[i,v]of la){if(v==='n')continue;const s=mien(i);if(!s&&autre(i))continue;const nom=s?x.n:x.n.split(' ')[0];if(P[i].some(y=>y.n===nom))continue;
+   const perdu=J.length&&[...la.keys()].some(k=>!mien(k)&&!autre(k));
+   P[i].push({n:nom,r:!s||!t||perdu?null:Q.get(i)||(!flou&&I.indexOf(i)<2?t:null)})}}
+ R.ci=ing;return R.pe=P}
 /* La liste d'ingrédients est toujours visible sur ordinateur : ce rappel ne sert que là où il faut l'ouvrir (voir #k-pe dans index.html). */
-function etapeI(){let l=[];try{l=ingredientsE(CU.R,CU.ing)[CU.n]||[]}catch{}const k=CU.k,z=$('k-pe');z.hidden=!l.length;z.innerHTML=l.length?'<h3>Pour cette étape</h3>'+l.map(({n,r})=>`<div><b>${r?esc(`${ecr(r.v*k,r.u,k)}${r.w?' à '+ecr(r.w*k,r.u,k):''} ${accord(r.u,r.v*k)}`.trim()):''}</b><span>${esc(n)}</span></div>`).join(''):''}
+function etapeI(){let l=[];try{l=ingredientsE(CU.R,CU.ing)[CU.n]||[]}catch{}const k=CU.k,z=$('k-pe');z.hidden=!l.length;z.innerHTML=l.length?'<h3>Pour cette étape</h3>'+l.map(({n,r})=>`<div><b>${r?esc(`${ecr(r.v*k,r.u,r.c?0:k)}${r.w?' à '+ecr(r.w*k,r.u,r.c?0:k):''} ${accord(r.u,r.v*k)}`.trim()):''}</b><span>${esc(n)}</span></div>`).join(''):''}
 /* La consigne rétrécit jusqu'à tenir à l'écran, sans descendre sous 22 pixels ; au-delà, elle défile. */
 function ajusteTaille(){if(CU&&(CU.n<0||CU.bout))return;const z=$('k-e'),t=$('k-tx');t.style.fontSize='';let n=parseFloat(getComputedStyle(t).fontSize);while(z.scrollHeight>z.clientHeight+1&&n>22)t.style.fontSize=--n+'px'}
 addEventListener('resize',()=>{if(CU)ajusteTaille()});
