@@ -957,9 +957,13 @@ function ingredientsE(R,ing){if(R.ci===ing)return R.pe;const o=[];let ti='';
    else if(seul&&o.v!=null){const n=enTotal(o,t.u);chiffre=true;if(n==null)sur=false;else pris+=n}
    else if(seul&&o.reste){if(sur&&pris>0&&pris<t.v*.999&&!t.w)Q.set(i,{...t,v:t.v-pris,c:1});pris=t.v}
    else if(!l.every(o=>o.plein))sur=false}
+  /* Produit entier : une seule ligne dans la liste, aucune étape n'en dit une part, et une seule l'apporte à une préparation. Il garde alors sa quantité partout.
+     L'eau, le sel et le poivre servent aussi à côté (eau de cuisson, assaisonnement) : ils sont exclus. « Un riz fondant » n'est pas une part. */
+  const APPORT=/ (?:melanger|ajouter|verser|incorporer|mouiller|sabler|assaisonner|saler|reunir|delayer|detendre|suer|finir|monter|beurrer|etuver|poeler|napper|garnir|parsemer|saupoudrer|dorer|fouetter (?:la|le|les))(?= )/,
+   entier=!!t&&!J.length&&!/^(?:eau|sel|grossel|fleursel|poivre)$/.test(x.m[0])&&[...la.oc].every(([i,l])=>l.every(o=>o.plein||o.v==null&&!o.f&&!o.reste&&la.get(i)==='n'&&MESURE[t.u]))&&[...la].filter(([i,v])=>v!=='n'&&APPORT.test(T[i])).length<2;
   for(const[i,v]of la){if(v==='n')continue;const s=mien(i);if(!s&&autre(i))continue;const nom=s?x.n:x.n.split(' ')[0];if(P[i].some(y=>y.n===nom))continue;
    const perdu=J.length&&[...la.keys()].some(k=>!mien(k)&&!autre(k));
-   P[i].push({n:nom,r:!s||!t||perdu?null:Q.get(i)||(!flou&&I.indexOf(i)<2?t:null)})}}
+   P[i].push({n:nom,r:!s||!t||perdu?null:Q.get(i)||(entier&&!new RegExp(' (?:sauf|san) (?:le |la |les |l )?'+x.m[0]).test(T[i])||!flou&&I.indexOf(i)<2?t:null)})}}
  R.ci=ing;return R.pe=P}
 /* La liste d'ingrédients est toujours visible sur ordinateur : ce rappel ne sert que là où il faut l'ouvrir (voir #k-pe dans index.html). */
 function etapeI(){let l=[];try{l=ingredientsE(CU.R,CU.ing)[CU.n]||[]}catch{}const k=CU.k,z=$('k-pe');z.hidden=!l.length;z.innerHTML=l.length?'<h3>Pour cette étape</h3>'+l.map(({n,r})=>`<div><b>${r?esc(`${ecr(r.v*k,r.u,r.c?0:k)}${r.w?' à '+ecr(r.w*k,r.u,r.c?0:k):''} ${accord(r.u,r.v*k)}`.trim()):''}</b><span>${esc(n)}</span></div>`).join(''):''}
