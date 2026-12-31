@@ -965,7 +965,7 @@ function ingredientsE(R,ing){if(R.ci===ing)return R.pe;const o=[];let ti='';
    const perdu=J.length&&[...la.keys()].some(k=>!mien(k)&&!autre(k));
    P[i].push({n:nom,r:!s||!t||perdu?null:Q.get(i)||(entier&&!new RegExp(' (?:sauf|san) (?:le |la |les |l )?'+x.m[0]).test(T[i])||!flou&&I.indexOf(i)<2?t:null)})}}
  R.ci=ing;return R.pe=P}
-/* La liste d'ingrédients est toujours visible sur ordinateur : ce rappel ne sert que là où il faut l'ouvrir (voir #k-pe dans index.html). */
+/* Le rappel de l'étape s'affiche partout, ordinateur compris. */
 function etapeI(){let l=[];try{l=ingredientsE(CU.R,CU.ing)[CU.n]||[]}catch{}const k=CU.k,z=$('k-pe');z.hidden=!l.length;z.innerHTML=l.length?'<h3>Pour cette étape</h3>'+l.map(({n,r})=>`<div><b>${r?esc(`${ecr(r.v*k,r.u,r.c?0:k)}${r.w?' à '+ecr(r.w*k,r.u,r.c?0:k):''} ${accord(r.u,r.v*k)}`.trim()):''}</b><span>${esc(n)}</span></div>`).join(''):''}
 /* La consigne rétrécit jusqu'à tenir à l'écran, sans descendre sous 22 pixels ; au-delà, elle défile. */
 function ajusteTaille(){if(CU&&(CU.n<0||CU.bout))return;const z=$('k-e'),t=$('k-tx');t.style.fontSize='';let n=parseFloat(getComputedStyle(t).fontSize);while(z.scrollHeight>z.clientHeight+1&&n>22)t.style.fontSize=--n+'px'}
